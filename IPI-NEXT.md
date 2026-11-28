@@ -867,7 +867,7 @@ with `petjax-convert`; example in `examples/clients/petjax`.
   retries), one calculator per structure of a batch so that each bead keeps its list. Any backend and size; the
   steps are not compiled with `--jit`.
 - `neighbors=jax`: the neighbor lists are computed by vesin-jax inside JAX (pet-jax's
-  `petjax.structure.get_neighbor_list_fn`, currently on the pet-jax `vesin-jax` branch), one list with its own
+  `petjax.structure.get_neighbor_list_fn`, pet-jax 0.1.1 or later), one list with its own
   Verlet cache (`skin`) per structure of a batch, so the evaluation depends only on the positions and the cell:
   `traceable`, and with `--backend jax --jit` the whole step, including the model on all the beads (`vmap`), is
   one jitted call. The pairs per atom (`padded_to` of vesin-jax: the largest number in the template times
@@ -915,8 +915,8 @@ with `petjax-convert`; example in `examples/clients/petjax`.
   GPU, where vesin synchronizes at every call anyway; it is kept as the default.
   These timings are those of the first vesin-jax API (a flat pair capacity, pair counts read on the host);
   they were not repeated with the `padded_to` API of vesin-jax (0.6.2 and later), which the driver uses now.
-- Installing: `requirements/petjax.txt` has the versions that are known to work: the `vesin-jax` branch of
-  pet-jax, with its `vesin-jax` extra (vesin-jax 0.7.0rc1, wheels on PyPI). vesin-jax requires
+- Installing: `requirements/petjax.txt` has the versions that are known to work: pet-jax 0.1.1
+  from PyPI, with its `vesin-jax` extra (vesin-jax 0.7.0rc1). vesin-jax requires
   `jax >=0.10,<0.12`, so installing it downgrades jax 0.12 (the library itself passes the vesin-jax tests with
   jax 0.12.0 on the CPU).
 - pet-jax's adaptive cutoffs (the "solver" method) are found by bisection, as in metatrain: the forces differ

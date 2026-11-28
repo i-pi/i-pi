@@ -37,8 +37,8 @@ class PETJAX_driver(ASEDriver):
     exceeded.
 
     Dependencies: pet-jax (`pip install pet-jax`), which installs jax, flax,
-    ase and vesin, and for `neighbors="jax"` a version of pet-jax that uses
-    vesin-jax (0.7 or later, `pip install "pet-jax[vesin-jax]"`), which needs
+    ase and vesin, and for `neighbors="jax"` pet-jax 0.1.1 or later with
+    vesin-jax 0.7 or later (`pip install "pet-jax[vesin-jax]"`), which needs
     jax 0.10 or 0.11. The driver enables the 64-bit mode of JAX, for the
     float64 arrays of i-PI; the model still runs in `dtype`.
     The versions that are known to work are in `requirements/petjax.txt`.
@@ -145,9 +145,9 @@ class PETJAX_driver(ASEDriver):
             from petjax.structure import get_neighbor_list_fn
         except ImportError as err:
             raise ImportError(
-                "neighbors='jax' needs vesin-jax, and a version of pet-jax that "
-                "computes the neighbor lists with it "
-                "(`petjax.structure.get_neighbor_list_fn`): see requirements/petjax.txt"
+                "neighbors='jax' needs pet-jax 0.1.1 or later, with vesin-jax: "
+                'install them with `pip install "pet-jax[vesin-jax]"` '
+                "(see requirements/petjax.txt)"
             ) from err
         self.backend_arrays = True
         self.traceable = True

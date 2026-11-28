@@ -8,19 +8,19 @@ PET models, through the `petjax` driver of i-PI.
 
 ## Installation
 
-Install pet-jax in the same environment as i-PI:
+Install pet-jax in the same environment as i-PI, with the `vesin-jax` extra
+that `input-jit.xml` needs:
 
 ```bash
-python -m pip install pet-jax
+python -m pip install "pet-jax[vesin-jax]"
 ```
 
-or, for the latest version, `python -m pip install "git+https://github.com/lab-cosmo/pet-jax"`.
-Install a CUDA-enabled version of JAX (e.g. `python -m pip install "jax[cuda12]"`)
+Install a CUDA-enabled version of JAX (e.g. `python -m pip install "jax[cuda12]<0.12"`)
 to run on a GPU.
 
-`input-jit.xml` needs a version of pet-jax that computes the neighbor lists
-with [vesin-jax](https://github.com/Luthaf/vesin) (0.7 or later, the
-`vesin-jax` extra of pet-jax), currently that of the `vesin-jax` branch.
+`input-jit.xml` computes the neighbor lists with
+[vesin-jax](https://github.com/Luthaf/vesin) (0.7 or later), through
+pet-jax (0.1.1 or later).
 vesin-jax supports jax 0.10 and 0.11: pip downgrades a newer jax. The
 versions that are known to work together are in `requirements/petjax.txt`, at
 the root of the i-PI repository:
@@ -31,7 +31,7 @@ python -m pip install -r requirements/petjax.txt
 
 | package | needed for | version |
 |---|---|---|
-| pet-jax | the `petjax` driver | `vesin-jax` branch for `neighbors:jax` |
+| pet-jax | the `petjax` driver | 0.1.1 for `neighbors:jax` |
 | jax, jaxlib | pet-jax, `--backend jax` | 0.10 or 0.11 with vesin-jax |
 | flax, ase, vesin, marathon-train | pet-jax | installed with pet-jax |
 | vesin-jax | `neighbors:jax` (`pet-jax[vesin-jax]`) | 0.7 |
