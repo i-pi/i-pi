@@ -17,12 +17,17 @@ import numpy as np
 from ipi.utils.depend import *
 from ipi.utils import units
 from ipi.utils import nmtransform
-from ipi.utils.array_backend import xp, to_numpy
+from ipi.utils.array_backend import xp, xp_setitem, to_numpy
 from ipi.utils.jit import compiled
 from ipi.utils.messages import verbosity, warning, info
 from ipi.utils.exchange import *
 
 __all__ = ["NormalModes"]
+
+# the modes whose dynamical mass factors are computed from the frequencies of
+# the free ring polymer, and so change with the temperature. The factors of the
+# other modes (rpmd, eco) are all ones
+SCALED_MASS_MODES = ("manual", "pa-cmd", "wmax-cmd")
 
 
 @compiled
@@ -75,7 +80,9 @@ class NormalModes:
           See J. Chem. Phys. 133, 124101 (2010). Depends on the bead masses
           and the timestep.
        nm_factor: An array of dynamical mass factors associated with each of
-          the normal modes. Depends on nm_freqs and mode.
+          the normal modes. Depends on nm_freqs and mode, and on omegak (so on
+          the temperature) for the manual, pa-cmd and wmax-cmd modes with
+          more than one bead: the factors of the other paths are all ones.
        dynm3: An array that gives the dynamical masses of individual atoms in the
           normal modes representation. Depends on nm_factor and beads.m3.
        dynomegak: The scaled vibrational frequencies. Depends on nm_factor and
@@ -181,10 +188,9 @@ class NormalModes:
         self.nbeads = beads.nbeads
         self.natoms = beads.natoms
 
-        # storage space for the propagator
-        self.pq_buffer = np.zeros((2, self.natoms * 3), float)
-
         self.bosons = self.resolve_bosons()
+        # indices of the coordinates of the atoms with open paths
+        self.open_paths_coords = nmtransform.open_columns(self.open_paths)
 
         # eco springs are only defined for closed, distinguishable paths
         if self.mode == "eco":
@@ -194,9 +200,6 @@ class NormalModes:
                 raise ValueError(
                     "ECO mode requires one frequency, the maximum physical frequency to be reproduced."
                 )
-
-        # stores a reference to the bound beads and ensemble objects
-        self.ensemble = ensemble
 
         # sets up what's necessary to perform nm transformation.
         if self.nbeads == 1:  # classical trajectory! don't waste time doing anything!
@@ -286,25 +289,34 @@ class NormalModes:
             dependencies=[self.omegan_],
         )
 
-        # sets up "dynamical" masses -- mass-scalings to give the correct RPMD/CMD dynamics
+        # sets up "dynamical" masses -- mass-scalings to give the correct RPMD/CMD dynamics.
+        # Only the factors of the scaled-mass modes follow the frequencies of
+        # the free ring polymer, and so the temperature. The others are all
+        # ones, and do not depend on the frequencies, so that a change of
+        # temperature (e.g. a swap of temperatures in replica exchange) does not
+        # recompute the dynamical masses, the kinetic energies and stresses,
+        # and what depends on them.
+        self._scaled_masses = self.has_scaled_masses()
         self.nm_factor_ = depend_array(
             name="nm_factor",
             value=np.zeros(self.nbeads, float),
             func=self.get_nmm,
-            dependencies=[self.nm_freqs_, self.mode_],
+            dependencies=([self.omegak_] if self._scaled_masses else [])
+            + [self.nm_freqs_, self.mode_],
         )
         # add o_nm_factor for the dynamical mass in the case of open paths
         self.o_nm_factor_ = depend_array(
-            name="nmm",
+            name="o_nm_factor",
             value=np.zeros(self.nbeads, float),
             func=self.get_o_nmm,
-            dependencies=[self.nm_freqs_, self.mode_],
+            dependencies=([self.o_omegak_] if self._scaled_masses else [])
+            + [self.nm_freqs_, self.mode_],
         )
         self.dynm3_ = depend_array(
             name="dynm3",
             value=np.zeros((self.nbeads, 3 * self.natoms), float),
             func=self.get_dynm3,
-            dependencies=[self.nm_factor_, self.beads.m3_],
+            dependencies=[self.nm_factor_, self.o_nm_factor_, self.beads.m3_],
         )
         self.dynomegak_ = depend_array(
             name="dynomegak",
@@ -313,27 +325,18 @@ class NormalModes:
             dependencies=[self.nm_factor_, self.omegak_],
         )
 
-        self.dt_ = depend_value(name="dt", value=1.0)
         dpipe(self.motion.dt_, self.dt_)
 
         self.prop_pq_ = depend_array(
             name="prop_pq",
-            value=np.zeros((self.beads.nbeads, 2, 2)),
+            value=np.zeros((2, 2, self.beads.nbeads)),
             func=self.get_prop_pq,
             dependencies=[self.omegak_, self.nm_factor_, self.dt_, self.propagator_],
         )
 
-        # mass-scaled propagator
-        self.prop_pq_ms_ = depend_array(
-            name="prop_pq_ms",
-            value=np.zeros((2, 2, self.beads.nbeads, 3 * self.beads.natoms)),
-            func=self.get_prop_pq_ms,
-            dependencies=[self.prop_pq_, self.beads.m3_],
-        )
-
         self.o_prop_pq_ = depend_array(
             name="o_prop_pq",
-            value=np.zeros((self.beads.nbeads, 2, 2)),
+            value=np.zeros((2, 2, self.beads.nbeads)),
             func=self.get_o_prop_pq,
             dependencies=[
                 self.o_omegak_,
@@ -343,17 +346,13 @@ class NormalModes:
             ],
         )
 
-        # mass-scaled propagator
-        self.o_prop_pq_ms_ = depend_array(
-            name="o_prop_pq_ms",
-            value=np.zeros((2, 2, self.beads.nbeads, 3 * len(self.open_paths))),
-            func=self.get_o_prop_pq_ms,
-            dependencies=[self.o_prop_pq_, self.beads.m3_],
+        # mass-scaled propagator of all the paths, closed and open
+        self.prop_pq_ms_ = depend_array(
+            name="prop_pq_ms",
+            value=np.zeros((2, 2, self.beads.nbeads, 3 * self.beads.natoms)),
+            func=self.get_prop_pq_ms,
+            dependencies=[self.prop_pq_, self.o_prop_pq_, self.beads.m3_],
         )
-
-        self.open_paths_coords = np.array(
-            [[3 * i, 3 * i + 1, 3 * i + 2] for i in self.open_paths], int
-        ).reshape(-1)
 
         # if the mass matrix is not the RPMD one, the MD kinetic energy can't be
         # obtained in the bead representation because the masses are all mixed up
@@ -361,7 +360,7 @@ class NormalModes:
             name="kins",
             value=np.zeros(self.nbeads, float),
             func=self.get_kins,
-            dependencies=[self.pnm_, self.beads.sm3_, self.nm_factor_],
+            dependencies=[self.pnm_, self.dynm3_],
         )
         self.kin_ = depend_value(
             name="kin", func=self.get_kin, dependencies=[self.kins_]
@@ -370,45 +369,36 @@ class NormalModes:
             name="kstress",
             value=np.zeros((3, 3), float),
             func=self.get_kstress,
-            dependencies=[self.pnm_, self.beads.sm3_, self.nm_factor_],
+            dependencies=[self.pnm_, self.dynm3_],
         )
 
-        self.vspring_and_fspring_ = depend_value(
-            name="v_and_fs",
-            value=[None, None],
-            func=self.get_vspring_and_fspring,
-            dependencies=[
-                self.qnm_,
-                self.omegak_,
-                self.o_omegak_,
-                self.beads.m3_,
-                self.beads.q_,
-            ],
-        )
-
+        spring_dependencies = [
+            self.qnm_,
+            self.omegak_,
+            self.o_omegak_,
+            self.beads.m3_,
+            self.beads.q_,
+        ]
         if len(self.bosons) > 0:
             self.exchange_potential = ExchangePotential(self.nbeads, len(self.bosons))
             self.exchange_potential.bind(self.beads, self.ensemble, self)
-            ddeps(
-                self.vspring_and_fspring_,
-                [self.exchange_potential.vspring_and_fspring_],
-            )
+            spring_dependencies.append(self.exchange_potential.vspring_and_fspring_)
         else:
             self.exchange_potential = None
 
-        # just return split potential and force for ease of access
+        # the spring energy and forces are computed separately, as the energy is
+        # read at every step and the forces only by some propagators
         self.vspring_ = depend_value(
             name="vspring",
             value=0.0,
-            func=lambda: self.vspring_and_fspring[0],
-            dependencies=[self.vspring_and_fspring_],
+            func=self.get_vspring,
+            dependencies=spring_dependencies,
         )
-
         self.fspring_ = depend_array(
             name="fspring",
             value=np.zeros((self.nbeads, 3 * self.natoms), float),
-            func=lambda: self.vspring_and_fspring[1],
-            dependencies=[self.vspring_and_fspring_],
+            func=self.get_fspring,
+            dependencies=list(spring_dependencies),
         )
 
         if self.propagator == "cayley" and not bool(
@@ -524,7 +514,7 @@ class NormalModes:
         using this matrix.
 
         Returns:
-           An array of the form (nbeads, 2, 2). Each 2*2 array prop_pq[i,:,:]
+           An array of the form (2, 2, nbeads). Each 2*2 array prop_pq[:,:,i]
            gives the exact propagator or Cayley propagator for the i-th normal mode of the
            ring polymer.
         """
@@ -534,7 +524,7 @@ class NormalModes:
     def _propagator_matrices(self, omegak, nm_factor):
         """Exact or Cayley propagators for normal modes with frequencies
         `omegak` and dynamical mass factors `nm_factor`, as an array of shape
-        (nbeads, 2, 2). The centroid is propagated with velocity Verlet."""
+        (2, 2, nbeads). The centroid is propagated with velocity Verlet."""
 
         dt = self.dt
         # Note that the propagator uses mass-scaled momenta.
@@ -550,19 +540,20 @@ class NormalModes:
             diag = xp.cos(dtomegak)
             p_from_q = -xp.sin(dtomegak) * wk * sk
             q_from_p = xp.sin(dtomegak) / (wk * sk)
-        pqk = xp.stack(
-            [xp.stack([diag, p_from_q], axis=-1), xp.stack([q_from_p, diag], axis=-1)],
-            axis=-2,
-        )
-        centroid = xp.asarray([[[1.0, 0.0], [dt, 1.0]]])
-        return xp.concat([centroid, pqk], axis=0)
+        pqk = xp.stack([xp.stack([diag, p_from_q]), xp.stack([q_from_p, diag])])
+        centroid = xp.asarray([[[1.0], [0.0]], [[dt], [1.0]]])
+        return xp.concat([centroid, pqk], axis=-1)
 
     def get_prop_pq_ms(self):
         """Combines the propagator with the atom masses to make a single array
-        that can be multiplied to propagate the normal modes dynamics"""
+        that can be multiplied to propagate the normal modes dynamics. The
+        atoms with open paths have the propagator of the open paths."""
 
         m3 = self.beads.m3
-        pq = xp.permute_dims(self.prop_pq, (1, 2, 0))[:, :, :, None] * xp.ones_like(m3)
+        pq = self.prop_pq[..., None] * xp.ones_like(m3)
+        if len(self.open_paths) > 0:
+            opc = self.open_paths_coords
+            pq = xp_setitem(pq, (..., opc), self.o_prop_pq[..., None])
         # the p-from-q terms are multiplied by the masses, the q-from-p ones divided
         return xp.stack(
             [xp.stack([pq[0, 0], pq[0, 1] * m3]), xp.stack([pq[1, 0] / m3, pq[1, 1]])]
@@ -577,33 +568,46 @@ class NormalModes:
         using this matrix.
 
         Returns:
-           An array of the form (nbeads, 2, 2). Each 2*2 array o_prop_pq[i,:,:]
+           An array of the form (2, 2, nbeads). Each 2*2 array o_prop_pq[:,:,i]
            gives the exact propagator for the i-th normal mode of the
            ring polymer.
         """
 
         return self._propagator_matrices(self.o_omegak, self.o_nm_factor)
 
-    def get_o_prop_pq_ms(self):
-        """Combines the propagator with the atom masses to make a single array
-        that can be multiplied to propagate the normal modes dynamics. Open path version
-        """
-
-        pq_ms = xp.zeros((2, 2, self.nbeads, len(self.open_paths_coords)))
-        pq_ms[...] = xp.permute_dims(self.o_prop_pq, (1, 2, 0))[:, :, :, None]
-        pq_ms[0, 1] *= self.beads.m3[:, self.open_paths_coords]
-        pq_ms[1, 0] /= self.beads.m3[:, self.open_paths_coords]
-
-        return pq_ms
-
     def get_nmm(self):
         """Returns dynamical mass factors, i.e. the scaling of normal mode
         masses that determine the path dynamics (but not statics)."""
 
-        # also checks that the frequencies and the mode given in init are
-        # consistent with the beads and ensemble
+        return self._mass_factors(self.omegak)
 
-        omegak = to_numpy(self.omegak)
+    def get_o_nmm(self):
+        """Returns the dynamical mass factors of the atoms with open paths."""
+
+        return self._mass_factors(self.o_omegak)
+
+    def has_scaled_masses(self):
+        """Returns True if the dynamical mass factors depend on the
+        frequencies of the free ring polymer (and so on the temperature): for
+        the manual, pa-cmd and wmax-cmd modes with more than one bead. The
+        factors are otherwise all ones."""
+
+        return self.nbeads > 1 and self.mode in SCALED_MASS_MODES
+
+    def _mass_factors(self, omegak):
+        """Returns the dynamical mass factors for the normal-mode frequencies
+        `omegak`, and checks that the frequencies and the mode given in input
+        are consistent with the number of beads."""
+
+        # whether the factors follow omegak is decided by the dependencies set
+        # in bind, which a change of mode afterwards would not update
+        if self.has_scaled_masses() != self._scaled_masses:
+            raise ValueError(
+                f"Cannot change the normal-mode mode to '{self.mode}' after binding: "
+                "the dependency of the dynamical mass factors on the temperature "
+                "is set when binding."
+            )
+        omegak = to_numpy(omegak)
         dmf = np.ones(self.nbeads, float)
         if self.mode == "rpmd":
             if len(self.nm_freqs) > 0:
@@ -611,74 +615,6 @@ class NormalModes:
         elif self.mode == "eco":
             # eco changes the spring frequencies (statics), not the dynamical masses
             pass
-        elif self.mode == "manual":
-            if len(self.nm_freqs) != self.nbeads - 1:
-                raise ValueError(
-                    "Manual path mode requires (nbeads-1) frequencies, one for each internal mode of the path."
-                )
-            for b in range(1, self.nbeads):
-                sk = omegak[b] / self.nm_freqs[b - 1]
-                dmf[b] = sk**2
-        elif self.mode == "pa-cmd":
-            if len(self.nm_freqs) > 1:
-                warning(
-                    "Only the first element in nm.frequencies will be considered for PA-CMD mode.",
-                    verbosity.low,
-                )
-            if len(self.nm_freqs) == 0:
-                raise ValueError(
-                    "PA-CMD mode requires the target frequency of all the internal modes."
-                )
-            for b in range(1, self.nbeads):
-                sk = omegak[b] / self.nm_freqs[0]
-                info(
-                    " ".join(
-                        [
-                            "NM FACTOR",
-                            str(b),
-                            str(sk),
-                            str(omegak[b]),
-                            str(self.nm_freqs[0]),
-                        ]
-                    ),
-                    verbosity.medium,
-                )
-                dmf[b] = sk**2
-        elif self.mode == "wmax-cmd":
-            if len(self.nm_freqs) > 2:
-                warning(
-                    "Only the first two element in nm.frequencies will be considered for WMAX-CMD mode.",
-                    verbosity.low,
-                )
-            if len(self.nm_freqs) < 2:
-                raise ValueError(
-                    "WMAX-CMD mode requires [wmax, wtarget]. The normal modes will be scaled such that the first internal mode is at frequency wtarget and all the normal modes coincide at frequency wmax."
-                )
-            wmax = self.nm_freqs[0]
-            wt = self.nm_freqs[1]
-            for b in range(1, self.nbeads):
-                sk = 1.0 / np.sqrt(
-                    (wt) ** 2
-                    * (1 + (wmax / omegak[1]) ** 2)
-                    / (wmax**2 + (omegak[b]) ** 2)
-                )
-                dmf[b] = sk**2
-
-        return xp.asarray(dmf)
-
-    # define a function o_nm_factor so we have dynamical masses for the open case
-    def get_o_nmm(self):
-        """Returns dynamical mass factors, i.e. the scaling of normal mode
-        masses that determine the path dynamics (but not statics)."""
-
-        # also checks that the frequencies and the mode given in init are
-        # consistent with the beads and ensemble
-
-        omegak = to_numpy(self.o_omegak)
-        dmf = np.ones(self.nbeads, float)
-        if self.mode == "rpmd":
-            if len(self.nm_freqs) > 0:
-                warning("nm.frequencies will be ignored for RPMD mode.", verbosity.low)
         elif self.mode == "manual":
             if len(self.nm_freqs) != self.nbeads - 1:
                 raise ValueError(
@@ -743,16 +679,18 @@ class NormalModes:
         # dynamical masses for the open paths
         if len(self.open_paths) > 0:
             opc = self.open_paths_coords
-            dm3[1:, opc] = m3[1:, opc] * self.o_nm_factor[1:, None]
+            dm3 = xp_setitem(
+                dm3, (slice(None), opc), m3[:, opc] * self.o_nm_factor[:, None]
+            )
         return dm3
 
-    def get_vspring_and_fspring(self):
-        """Returns the total spring energy and spring force."""
+    def get_vspring(self):
+        """Returns the total spring energy."""
 
         # classical simulation - do nothing!
-        vspring, fspring = 0.0, xp.zeros_like(self.qnm)
+        vspring = 0.0
         if self.nbeads == 1:
-            return vspring, fspring
+            return vspring
 
         if len(self.bosons) < self.natoms:
             # computes harmonic potential in normal-modes representation
@@ -761,56 +699,62 @@ class NormalModes:
             q2 = (sqnm**2).sum(axis=1)
 
             vspring += (self.omegak2 * q2).sum()
-            # spring forces (this is only the closed path version -
-            # open path correction is applied in the propagator)
-            # TODO make it happen here, it'd be probably cleaner
-            fspringnm = -self.beads.m3 * self.omegak[:, None] ** 2 * qnm
 
             # correction for open paths
-            for j in self.open_paths:
-                vspring += xp.sum(
-                    self.beads.m[j]
-                    * (self.o_omegak**2 - self.omegak**2)
-                    * (
-                        self.qnm[:, 3 * j] ** 2
-                        + self.qnm[:, 3 * j + 1] ** 2
-                        + self.qnm[:, 3 * j + 2] ** 2
-                    )
-                )
-
-                # overrides open path forces
-                fspringnm[:, 3 * j : 3 * (j + 1)] = (
-                    -self.beads.m3[:, 3 * j : 3 * (j + 1)]
-                    * self.o_omegak[:, None] ** 2
-                    * qnm[:, 3 * j : 3 * (j + 1)]
-                )
+            if len(self.open_paths) > 0:
+                o_q2 = (sqnm[:, self.open_paths_coords] ** 2).sum(axis=1)
+                vspring += ((self.o_omegak**2 - self.omegak2) * o_q2).sum()
 
             # correction for bosons
-            if len(self.bosons) > 0:
-                for j in self.bosons:
-                    vspring -= xp.sum(
-                        self.beads.m[j]
-                        * self.omegak**2
-                        * (
-                            self.qnm[:, 3 * j] ** 2
-                            + self.qnm[:, 3 * j + 1] ** 2
-                            + self.qnm[:, 3 * j + 2] ** 2
-                        )
+            for j in self.bosons:
+                vspring -= xp.sum(
+                    self.beads.m[j]
+                    * self.omegak**2
+                    * (
+                        qnm[:, 3 * j] ** 2
+                        + qnm[:, 3 * j + 1] ** 2
+                        + qnm[:, 3 * j + 2] ** 2
                     )
+                )
 
             vspring *= 0.5
+
+        if len(self.bosons) > 0:
+            vspring += self.exchange_potential.vspring_and_fspring[0]
+
+        return vspring
+
+    def get_fspring(self):
+        """Returns the spring forces."""
+
+        # classical simulation - do nothing!
+        fspring = xp.zeros_like(self.qnm)
+        if self.nbeads == 1:
+            return fspring
+
+        if len(self.bosons) < self.natoms:
+            # spring forces (this is only the closed path version -
+            # open path correction is applied in the propagator)
+            qnm = self.qnm
+            fspringnm = -self.beads.m3 * self.omegak[:, None] ** 2 * qnm
+
+            # overrides the forces of open paths
+            if len(self.open_paths) > 0:
+                opc = self.open_paths_coords
+                o_fspringnm = (
+                    -self.beads.m3[:, opc] * self.o_omegak[:, None] ** 2 * qnm[:, opc]
+                )
+                fspringnm = xp_setitem(fspringnm, (slice(None), opc), o_fspringnm)
+
             fspring += self.transform.nm2b(fspringnm)
 
         if len(self.bosons) > 0:
-            vspring_b, fspring_b = self.exchange_potential.vspring_and_fspring
-
-            vspring += vspring_b
             # overwrites the spring forces for the bosonic particles
             fspring = fspring.reshape(self.nbeads, self.natoms, 3)
-            fspring[:, self.bosons, :] = fspring_b
+            fspring[:, self.bosons, :] = self.exchange_potential.vspring_and_fspring[1]
             fspring = fspring.reshape(self.nbeads, 3 * self.natoms)
 
-        return vspring, fspring
+        return fspring
 
     def free_babstep(self):
         """
@@ -871,24 +815,8 @@ class NormalModes:
                     "@Normalmodes : Bosonic forces not compatible right now with the exact or Cayley propagators."
                 )
 
-            pnm = self.pnm
-            qnm = self.qnm
-            new_pnm, new_qnm = _free_rp_step(pnm, qnm, self.prop_pq_ms)
-
-            # now for open paths we recover the initial conditions (that have not yet been overwritten)
-            # and do open path propagation. NB this will be slow, will probably need some optimization
-            # to run large calculations with this
-            if len(self.open_paths) > 0:
-                o_prop_pq_ms = self.o_prop_pq_ms
-                opc = self.open_paths_coords
-                new_pnm[:, opc] = (
-                    pnm[1:, opc] * o_prop_pq_ms[0, 0, 1:]
-                    + qnm[1:, opc] * o_prop_pq_ms[0, 1, 1:]
-                )
-                new_qnm[:, opc] = (
-                    pnm[1:, opc] * o_prop_pq_ms[1, 0, 1:]
-                    + qnm[1:, opc] * o_prop_pq_ms[1, 1, 1:]
-                )
+            # the propagator holds that of the open paths for their atoms
+            new_pnm, new_qnm = _free_rp_step(self.pnm, self.qnm, self.prop_pq_ms)
             # updates the "real" vectors
             self.pnm_[1:] = new_pnm
             self.qnm_[1:] = new_qnm
@@ -900,11 +828,9 @@ class NormalModes:
            A list of the kinetic energy for each NM.
 
         """
-        # include the partially adiabatic CMD mass scaling
-        pnm = self.pnm / self.beads.sm3
-        kmd = 0.5 * (pnm**2).sum(axis=1) / self.nm_factor
-
-        return kmd
+        # the dynamical masses include the mass scaling of the modes, which
+        # differs between closed and open paths
+        return 0.5 * (self.pnm**2 / self.dynm3).sum(axis=1)
 
     def get_kin(self):
         """Gets the total MD kinetic energy.
@@ -928,8 +854,8 @@ class NormalModes:
            The sum of the MD kinetic stress tensor contributions from each NM.
         """
 
-        # computes mass and nm_scaling-scaled momenta
-        spnm = (self.pnm / xp.sqrt(self.nm_factor[:, None])) / self.beads.sm3
+        # momenta scaled by the dynamical masses
+        spnm = self.pnm / xp.sqrt(self.dynm3)
         spnm = spnm.reshape(-1, 3)  # reshape for quick outer product
         return spnm.T @ spnm
 
@@ -959,12 +885,10 @@ dproperties(
         "prop_pq",
         "prop_pq_ms",
         "o_prop_pq",
-        "o_prop_pq_ms",
         "kins",
         "kin",
         "kstress",
         "vspring",
-        "vspring_and_fspring",
         "fspring",
     ],
 )

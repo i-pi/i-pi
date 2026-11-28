@@ -19,7 +19,8 @@ namespace, with the array-creation functions allocating on the selected device,
 and choosing the type of the arrays like numpy does, i.e. with float64 as the
 floating-point type. The global default type of torch is left unchanged, while
 JAX is configured to use 64-bit types. JAX arrays cannot be modified in place:
-the depend objects that store them replace them when they are written.
+the depend objects that store them replace them when they are written, and
+`xp_setitem` writes a part of an array that is not held by a depend object.
 
 Input and output, sockets and forcefields use numpy arrays: `to_numpy` converts
 backend arrays at these boundaries.
@@ -34,13 +35,16 @@ import types
 import numpy as np
 import array_api_compat
 
+from ipi.utils import jaxindexing
+
 __all__ = [
     "xp",
     "xp_size",
+    "xp_setitem",
     "set_backend",
     "backend",
     "device",
-    "jit",
+    "jit_enabled",
     "to_numpy",
     "synchronize",
 ]
@@ -99,6 +103,8 @@ def set_backend(name="numpy", device="cpu", jit=False):
             backend (see `ipi.engine.jit`).
     """
 
+    if name not in ("numpy", "torch", "jax"):
+        raise ValueError(f"Unknown array backend '{name}'")
     if jit and name != "jax" and (name != "torch" or not device.startswith("cuda")):
         raise ValueError(
             "jit requires the jax backend, or the torch backend on a CUDA device"
@@ -133,8 +139,6 @@ def set_backend(name="numpy", device="cpu", jit=False):
         jax.config.update("jax_default_device", jax_device)
         members = dict(vars(namespace))
         members.update(_creation_functions(namespace, jax_device, namespace.float64))
-    else:
-        raise ValueError(f"Unknown array backend '{name}'")
 
     xp.__dict__.clear()
     xp.__dict__.update(members)
@@ -155,7 +159,7 @@ def device():
     return _current["device"]
 
 
-def jit():
+def jit_enabled():
     """True if the steps of the simulations are compiled: replayed as CUDA graphs
     with torch, compiled with jax.jit with JAX."""
 
@@ -169,12 +173,23 @@ def to_numpy(x):
         return x
     if array_api_compat.is_torch_array(x):
         # explicit conversion, which does not go through Tensor.__array__
-        return x.cpu().numpy()
+        return x.detach().cpu().numpy()
     if array_api_compat.is_jax_array(x):
         return np.asarray(x)
     if array_api_compat.is_array_api_obj(x):
         x = array_api_compat.to_device(x, "cpu")
     return np.asarray(x)
+
+
+def xp_setitem(a, index, part):
+    """Returns `a` with the part selected by `index` set to `part`. The array is
+    modified in place, except with JAX, whose arrays are immutable: the
+    result must be used in place of `a`."""
+
+    if _current["backend"] == "jax":
+        return jaxindexing.put_eagerly(a, index, part)
+    a[index] = part
+    return a
 
 
 def synchronize():
@@ -183,7 +198,7 @@ def synchronize():
     if _current["backend"] == "torch" and _current["device"] != "cpu":
         import torch
 
-        torch.cuda.synchronize()
+        torch.cuda.synchronize(_current["device"])
     elif _current["backend"] == "jax":
         # the operations of a device run in order, so waiting for a new one
         # waits for all
