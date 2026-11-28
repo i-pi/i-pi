@@ -3,7 +3,7 @@ implementation of the PET models, such as PET-MAD"""
 
 import numpy as np
 
-from ipi.pes._ase import ASEDriver
+from ipi.pes.dummy import Dummy_driver
 from ipi.utils.array_backend import backend
 from ipi.utils.messages import info, verbosity
 from ipi.utils.units import unit_to_internal, unit_to_user
@@ -15,7 +15,7 @@ jax = None
 jnp = None
 
 
-class PETJAX_driver(ASEDriver):
+class PETJAX_driver(Dummy_driver):
     """Driver for PET models (e.g. PET-MAD) evaluated with pet-jax, from a
     checkpoint converted with `petjax-convert`.
 
@@ -78,6 +78,7 @@ class PETJAX_driver(ASEDriver):
     ):
         if neighbors not in ("vesin", "jax"):
             raise ValueError(f"neighbors must be 'vesin' or 'jax', not '{neighbors}'")
+        self.template = template
         self.checkpoint = checkpoint
         self.dtype = dtype
         self.non_conservative = non_conservative
@@ -85,18 +86,18 @@ class PETJAX_driver(ASEDriver):
         self.skin = skin
         self.pair_margin = pair_margin
         self.extra_neighbors = extra_neighbors
-        super().__init__(template, *args, **kwargs)
+        super().__init__(*args, **kwargs)
 
     def check_parameters(self):
         """Loads the template and the model."""
 
         global jax, jnp
 
-        super().check_parameters()
         try:
             import jax
             import jax.numpy as jnp
             import petjax
+            from ase.io import read
         except ImportError as err:
             raise ImportError(
                 "could not import pet-jax, which the petjax driver needs: install it "
@@ -104,10 +105,9 @@ class PETJAX_driver(ASEDriver):
                 "and requirements/petjax.txt for the versions that are known to work)"
             ) from err
 
+        self.template_ase = read(self.template)
         # the stress is only computed for periodic structures
         self.pbc = np.asarray(self.template_ase.pbc, dtype=bool)
-        if not self.pbc.any() and "stress" in self.capabilities:
-            self.capabilities.remove("stress")
         params, metadata = petjax.load_checkpoint(self.checkpoint)
         model = petjax.UPET(
             **metadata["config"],
@@ -239,8 +239,24 @@ class PETJAX_driver(ASEDriver):
 
         while len(self._calculators) <= index:
             self._calculators.append(self._new_calculator())
-        self.ase_calculator = self._calculators[index]
-        return self.compute_structure(cell, pos)
+        # the calculator takes angstrom, with the cell vectors as rows
+        atoms = self.template_ase.copy()
+        atoms.positions[:] = unit_to_user("length", "angstrom", pos.reshape(-1, 3))
+        atoms.cell[:] = unit_to_user("length", "angstrom", cell.T)
+        atoms.calc = self._calculators[index]
+
+        energy = unit_to_internal(
+            "energy", "electronvolt", atoms.get_potential_energy()
+        )
+        forces = unit_to_internal("force", "ev/ang", atoms.get_forces())
+        if self.pbc.any():
+            stress = atoms.get_stress(voigt=False)
+            virial = unit_to_internal(
+                "energy", "electronvolt", -stress * atoms.get_volume()
+            )
+        else:
+            virial = np.zeros((3, 3))
+        return energy, forces, virial, ""
 
     def _evaluate_batch(self, cells, positions):
         """The energies (without the composition shifts), forces and virials
