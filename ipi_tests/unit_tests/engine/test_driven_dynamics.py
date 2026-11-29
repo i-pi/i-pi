@@ -114,14 +114,28 @@ def test_missing_or_malformed_dipoles_cannot_look_like_zero(extras):
     assert np.isnan(dipole.dipole).all()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Legacy dipole parser multiplies a string array by a float and returns NaN",
-)
 def test_legacy_dipole_text_converts_angstrom_to_atomic_units():
     _, dipole = response_objects(
-        {"raw": ["Total dipole moment [eAng]: 1.0 -2.0 3.0"] * 2}
+        {
+            "raw": [
+                "Total dipole moment [eAng]: 1.0 -2.0 3.0",
+                "Total dipole moment [eAng]: -4.5 0.5 6e-1",
+            ]
+        }
     )
-    expected = np.tile([1, -2, 3], (2, 1)) * unit_to_internal("length", "angstrom", 1)
+    expected = np.array([[1, -2, 3], [-4.5, 0.5, 0.6]]) * unit_to_internal(
+        "length", "angstrom", 1
+    )
     np.testing.assert_allclose(dipole.dipole, expected)
+
+
+def test_legacy_dipole_text_without_units_is_read_for_every_bead():
+    _, dipole = response_objects(
+        {
+            "raw": [
+                "Total dipole moment: 0.1 0.2 0.3",
+                "Total dipole moment: -1 2 -3",
+            ]
+        }
+    )
+    np.testing.assert_allclose(dipole.dipole, [[0.1, 0.2, 0.3], [-1, 2, -3]])
