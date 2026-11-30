@@ -1004,7 +1004,9 @@ class FFPlumed(FFEval):
         self.pos = r["pos"].reshape(-1, 3).copy()
         self.plumed.cmd("setPositions", self.pos)
 
-        self.plumed.cmd("setForces", f)
+        # Keep the registered array alive until the subsequent PLUMED update.
+        self.force_buffer = f
+        self.plumed.cmd("setForces", self.force_buffer)
         self.plumed.cmd("setVirial", vir)
         self.plumed.cmd("prepareCalc")
         self.plumed.cmd("performCalcNoUpdate")

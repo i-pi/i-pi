@@ -1,6 +1,7 @@
 """Real PLUMED restraint energies, forces and update accounting."""
 
 import sys
+import weakref
 from types import SimpleNamespace
 
 import numpy as np
@@ -72,6 +73,29 @@ def test_plumed_distance_restraint_matches_quadratic(plumed_field, step, compute
     assert ff.plumed_step == step + 1
     with pytest.raises(ValueError, match="Size of atom array"):
         ff.evaluate(ForceRequest(pos=np.zeros(3)))
+
+
+def test_plumed_force_buffer_survives_until_update(plumed_field, monkeypatch):
+    """PLUMED borrows the force array until the separate bias update."""
+    ff = plumed_field()
+    kernel = ff.plumed
+    force_buffer = None
+
+    def cmd(command, *args):
+        nonlocal force_buffer
+        if command == "setForces":
+            force_buffer = weakref.ref(args[0])
+        return kernel.cmd(command, *args)
+
+    monkeypatch.setattr(
+        ff, "plumed", SimpleNamespace(cmd=cmd, finalize=kernel.finalize)
+    )
+    q = np.array([0.0, 0.0, 0.0, 1.0, 2.0, -1.0])
+    cell = np.eye(3) * 20
+    result = ff.evaluate(ForceRequest(pos=q, cell=(cell, np.linalg.inv(cell))))
+    assert force_buffer() is not None
+    assert not np.shares_memory(force_buffer(), result[1])
+    assert ff.mtd_update(q, cell) == pytest.approx(0, abs=1e-12)
 
 
 def bias_with_physical_forces(ff):
