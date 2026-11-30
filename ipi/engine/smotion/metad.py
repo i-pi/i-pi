@@ -88,14 +88,7 @@ class MetaDyn(Smotion):
                     mtd_work * s.beads.nbeads
                 )  # apply ring polymer contraction!
 
-                if mtd_work != 0:
-                    # hacky but cannot think of a better way: we must manually taint *just* that component.
-                    # we also use the fact that the bias force from a hill is zero when it's added so we
-                    # don't need changes to the forces, only to the bias
-                    for fc in s.ensemble.bias.mforces:
-                        if fc.ffield == k:
-                            # this open-heart surgery on a depend object is fugly
-                            # but can't se a better way: the potentials of all
-                            # the beads are the first item of the results
-                            fc.results_._load()[0] -= mtd_work
-                            fc.results_.taint(taintme=False)
+                # An update can change the force or virial even when its work is zero.
+                for fc in s.ensemble.bias.mforces:
+                    if fc.ffield == k:
+                        fc.results_.taint()
