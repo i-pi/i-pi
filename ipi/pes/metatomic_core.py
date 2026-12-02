@@ -243,11 +243,11 @@ class MetatomicCoreDriver(Dummy_driver):
                 f"got {len(positions)} atoms, the template has {len(self._types)}"
             )
         system = mta.System(
-            "angstrom",
-            self._types.copy(),
-            np.ascontiguousarray(positions, dtype=self._dtype),
-            np.ascontiguousarray(cell, dtype=self._dtype),
-            self._pbc.copy(),
+            types=self._types.copy(),
+            positions=np.ascontiguousarray(positions, dtype=self._dtype),
+            cell=np.ascontiguousarray(cell, dtype=self._dtype),
+            pbc=self._pbc.copy(),
+            length_unit="angstrom",
         )
         for options, neighbors in zip(self._pair_lists, self._neighbors):
             i, j, shifts, vectors = neighbors.compute(
