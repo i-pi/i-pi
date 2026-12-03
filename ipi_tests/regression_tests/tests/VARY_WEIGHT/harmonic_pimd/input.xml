@@ -1,0 +1,43 @@
+<simulation verbosity='high'>
+  <ffsocket mode='unix' name='harmonic-1'>
+    <address> harm1 </address>
+  </ffsocket>
+  <ffsocket mode='unix' name='harmonic-2'>
+    <address> harm2 </address>
+  </ffsocket>
+  <total_steps>20</total_steps>
+  <output prefix='simulation'>
+    <trajectory filename='for' stride='1' format='xyz' cell_units='angstrom'> forces </trajectory>
+    <trajectory filename='pos' stride='1' format='xyz' cell_units='angstrom'> positions{angstrom} </trajectory>
+    <trajectory filename='xc' stride='1' format='xyz'> x_centroid{angstrom} </trajectory>
+    <trajectory filename='vc' stride='1' format='xyz'> v_centroid </trajectory>
+    <properties stride='1'> [ step, time, conserved, temperature{kelvin}, kinetic_md, kinetic_cv, potential, pot_component_raw(0), pot_component_raw(1), vary_weight_lambda, noneq_work ] </properties>
+  </output>
+  <prng>
+    <seed>18885</seed>
+  </prng>
+  <system>
+    <initialize nbeads='4'>
+      <file mode='xyz'> init.xyz </file>
+      <cell mode='abc' units='angstrom'> [ 200, 200, 200 ] </cell>
+      <velocities mode='thermal' units='kelvin'> 300 </velocities>
+    </initialize>
+    <motion mode='dynamics'>
+      <fixcom> False </fixcom>
+      <dynamics mode='nvt'>
+        <timestep units='femtosecond'> 0.25 </timestep>
+        <thermostat mode='pile_l'>
+          <tau units='femtosecond'> 100 </tau>
+        </thermostat>
+      </dynamics>
+    </motion>
+    <!-- the weight of harmonic-1 goes from 1 to 0, that of harmonic-2 from 0 to 1 -->
+    <forces vary_weight='harmonic-1'>
+      <force forcefield='harmonic-1' weight='1.0'/>
+      <force forcefield='harmonic-2' weight='0.0'/>
+    </forces>
+    <ensemble>
+      <temperature units='kelvin'> 300.0 </temperature>
+    </ensemble>
+  </system>
+</simulation>

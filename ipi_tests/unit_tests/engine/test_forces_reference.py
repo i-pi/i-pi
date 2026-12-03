@@ -413,9 +413,11 @@ def test_extras_follow_weight_changes(force_system):
     )
     energy = 0.5 * np.sum(beads.q**2, axis=1)
     np.testing.assert_allclose(forces.extras["energy"], 2 * energy)
-    forces.mforces[1].weight = 0.5
+    # the bound components follow the weights of the input components
+    forces.fcomp[1].weight = 0.5
+    assert forces.mforces[1].weight == 0.5
     np.testing.assert_allclose(forces.extras["energy"], 1.5 * energy)
-    forces.mforces[1].weight = 0.0
+    forces.fcomp[1].weight = 0.0
     np.testing.assert_allclose(forces.extras["energy"], energy)
     assert forces.extras["label"] == ["first"] * 4
 

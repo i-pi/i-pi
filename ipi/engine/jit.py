@@ -96,6 +96,10 @@ def unsupported(simulation, system):
         return "fixed atoms"
     if len(system.nm.bosons) > 0:
         return "bosons"
+    if system.vary_weight:
+        # the sums of the forces read the weights as host values, fixed in the
+        # compiled steps, and skip the components with zero weight
+        return "varying the weights of the forces (vary_weight)"
     smotions = (Smotion, ReplicaExchange)
     if simulation.smotion is not None and type(simulation.smotion) not in smotions:
         return "a motion of multiple systems"

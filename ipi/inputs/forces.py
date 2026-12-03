@@ -154,6 +154,48 @@ class InputForces(Input):
         "force": (InputForceComponent, {"help": InputForceComponent.default_help})
     }
 
+    attribs = {
+        "vary_weight": (
+            InputAttribute,
+            {
+                "dtype": str,
+                "default": "",
+                "help": """Switches linearly from one of two force components to the other: the name,
+                        or else the forcefield, of the component that is switched off. Its weight goes from 1
+                        to 0 and that of the other component from 0 to 1, so the weights given must be 1 and 0
+                        (or those written in a checkpoint). The weights change at the end of every step, until
+                        step vary_steps: after k steps they are 1 - k/vary_steps and k/vary_steps. A restart
+                        continues the switch from the weights of the checkpoint. The progress of the switch and
+                        the work it does are given by the properties vary_weight_lambda and noneq_work,
+                        and the work is taken out of the conserved quantity. With --jit, the steps of the system
+                        are not compiled. Only for the forces of a system, not for a bias. Leave it empty to
+                        keep the weights fixed.""",
+            },
+        ),
+        "vary_steps": (
+            InputAttribute,
+            {
+                "dtype": int,
+                "default": 0,
+                "help": """The step at which the switch of vary_weight ends, counted from the start of the
+                        simulation like total_steps: the weights are then 0 and 1 for the rest of the run. 0
+                        (the default) for total_steps. Written in the checkpoints. If changed in a restart,
+                        the switch continues linearly from the weights of the checkpoint to reach 0 and 1 at
+                        the new step.""",
+            },
+        ),
+        "noneq_work": (
+            InputAttribute,
+            {
+                "dtype": float,
+                "default": 0.0,
+                "help": """The non-equilibrium work done so far by the switch of vary_weight, per bead, in atomic units.
+                        Written in the checkpoints, so that a restart continues to accumulate it: leave it
+                        to 0 in a new input.""",
+            },
+        ),
+    }
+
     default_help = "Deals with creating all the necessary forcefield objects."
     default_label = "FORCES"
 

@@ -1,0 +1,13 @@
+driver_model harmonic
+driver_code python
+address harm1
+port 31415
+socket_mode unix
+flags -o 1.3,10.0,10.0
+
+driver_model harmonic
+driver_code python
+address harm2
+port 31416
+socket_mode unix
+flags -o 0.8,10.0,10.0

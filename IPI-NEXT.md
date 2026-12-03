@@ -527,6 +527,37 @@ bugs pass, and are no longer marked.
   (`tau`), the momentum `p` its shape for each mode, the ensemble `stress` its sign, and the dynamics modes the
   barostats they take.
 
+### Switching between force components (`vary_weight`)
+
+- New: `<forces vary_weight='name'>` switches linearly from one of two force components (found by its `name`, or
+  else its `forcefield`) to the other: weights 1 - lambda and lambda, with lambda = k / `vary_steps` after k steps
+  (`vary_steps` defaults to `total_steps` at the start, and is then written in the checkpoints, so that the
+  scripting interface, which resets `total_steps` at each `run`, does not change it). The weights change at the end
+  of `Simulation.run_step`, after the motion of multiple systems, so that the outputs of the step see the new ones.
+  Lambda moves by 1 / (`vary_steps` - step) of what is left to 1 at each step, which only depends on the current
+  weights: a restart continues from the weights of the checkpoint, and reaches exactly (0, 1) at the end, also when
+  `vary_steps` is changed in the restart. Ported from the `feat/vary-weight` branch of main, which decremented the
+  weights by 1/total_steps (rounding errors at the end, and weights beyond (0, 1) if a restart changed
+  total_steps) and kept two copies of the weights in step.
+- The change of the energy at each switch (`ensemble.econs`, so the bias of the Hamiltonian weights included) is the
+  non-equilibrium work done on the system: it is accumulated per bead in `System.noneq_work` (property and checkpoint
+  attribute `noneq_work`) and taken out of `ensemble.eens`, as for the hills of metadynamics. The conserved
+  quantity then drifts as dt^2 over a switch of fixed duration (shadow energy that depends on lambda; unit test).
+  Path-integral harmonic test: the mean work over 8 trajectories is within its error of the analytic free energy
+  difference with 4 beads (`examples/features/nonequilibrium_switching`).
+- The bound force components (`Forces.mforces`) follow the weights of the input components (`fcomp`, `dpipe`)
+  instead of copying them at bind: the clones of the forces (estimators, `aux_system`, optimizers), which bind the
+  same `fcomp`, see weights that change, and checkpoints store the current ones. The weights of the bound components
+  can no longer be written: to change a weight during a run (e.g. from a script), set that of the input component,
+  `forces.fcomp[k].weight`. No code set the weights of bound components, except a unit test, which now sets those
+  of the input components.
+- `--jit`: the sums of the forces read the weights as host values, fixed in the compiled steps, and skip the
+  components with zero weight, so `jit.unsupported` refuses systems with `vary_weight` (they run eagerly).
+- Tests: `engine/test_vary_weight.py` (schedule, work, conserved quantity, restarts, clones, Hamiltonian weights,
+  interleaved systems, invalid inputs, JAX with `--jit`), the regression test `VARY_WEIGHT/harmonic_pimd`, and a
+  restart case `VARY_WEIGHT/harmonic_pimd_nve`, deterministic (NVE, given momenta) because the restart tests run
+  i-PI in a separate process, where torch and JAX do not draw the numpy random numbers of the references.
+
 ## Status and work left
 
 ### Pre-existing bugs found and not fixed (need a decision)

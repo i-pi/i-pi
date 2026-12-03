@@ -27,6 +27,7 @@ RESTART_CASES = [
             ("neb", "NEB/FIRE/zundel"),
             ("instanton", "INSTANTON/070K_D"),
             ("driven_dynamics", "EDANVE"),
+            ("vary_weight", "VARY_WEIGHT/harmonic_pimd_nve"),
         ]
     )
 ]
