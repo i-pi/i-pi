@@ -802,6 +802,8 @@ class Forces:
         self.bound = False
         # auxiliary systems for the finite differences of the fourth-order term
         self.aux = {}
+        # the component switched off by `vary_weight`, if any (see update_weights)
+        self.vary_weight = ""
 
     def add_component(self, nbeads, nrpc, nforces):
         self.mrpc.append(nrpc)
@@ -815,7 +817,16 @@ class Forces:
         for dep in (self.f_, self.pots_, self.virs_, self.extras_):
             ddeps(dep, [nforces.weight_])
 
-    def bind(self, beads, cell, fcomponents, fflist, open_paths, output_maker):
+    def bind(
+        self,
+        beads,
+        cell,
+        fcomponents,
+        fflist,
+        open_paths,
+        output_maker,
+        vary_weight="",
+    ):
         """Binds beads, cell and forces to the forcefield.
 
 
@@ -831,6 +842,10 @@ class Forces:
               names and parameters of forcefields that are active for a certain
               system. fflist contains the overall list of force providers,
               and one typically has just one per force kind.
+           vary_weight: The name (or else the forcefield) of the one of two
+              components that is switched off linearly along the run, while the
+              other is switched on (see `update_weights`). Empty to keep the
+              weights fixed.
         """
 
         self.natoms = beads.natoms
@@ -878,6 +893,10 @@ class Forces:
                 interpolate_extras=fc.interpolate_extras,
                 epsilon=fc.epsilon,
             )
+            # the weight follows that of the input component, which is shared
+            # with the clones of these forces, so that they all see its changes
+            # (vary_weight) and checkpoints store its current value
+            dpipe(fc.weight_, newforce.weight_)
             newbeads = Beads(beads.natoms, newb)
             newrpc = nm_rescale(beads.nbeads, newb, open_paths=self.open_paths)
 
@@ -1064,6 +1083,100 @@ class Forces:
         ddeps(self.pots_, weights)
         ddeps(self.virs_, weights)
         ddeps(self.extras_, weights)
+
+        self._bind_vary_weight(vary_weight)
+
+    def _bind_vary_weight(self, vary_weight):
+        """Checks and sets up the switch of the weights of `vary_weight` (see
+        `update_weights`): two components, one of which is identified by its
+        name, or else by its forcefield, with weights 1 - lambda and lambda."""
+
+        self.vary_weight = vary_weight
+        if not vary_weight:
+            return
+
+        if len(self.fcomp) != 2:
+            raise ValueError(
+                "vary_weight requires exactly two force components, "
+                f"but {len(self.fcomp)} were given"
+            )
+        off = [k for k, fc in enumerate(self.fcomp) if fc.name == vary_weight]
+        if not off:
+            off = [k for k, fc in enumerate(self.fcomp) if fc.ffield == vary_weight]
+        if len(off) != 1:
+            names = [(fc.name, fc.ffield) for fc in self.fcomp]
+            raise ValueError(
+                f"vary_weight='{vary_weight}' must be the name, or else the "
+                "forcefield, of exactly one of the two force components, given "
+                f"as (name, forcefield): {names}"
+            )
+        self._vary_off = off[0]
+        self._vary_on = 1 - off[0]
+
+        # the weights must be those of a point of the switch: (1, 0) at the
+        # start, and in between when restarting. checkpoints store them with
+        # the float format of the simulation, hence the tolerance
+        w_off = self.fcomp[self._vary_off].weight
+        w_on = self.fcomp[self._vary_on].weight
+        tol = 1e-6
+        if abs(w_off + w_on - 1) > tol or not (-tol <= w_on <= 1 + tol):
+            raise ValueError(
+                "vary_weight switches the weights of the two force components "
+                "linearly from (1, 0) to (0, 1): they must be between 0 and 1 and "
+                f"sum to 1, but they are {w_off} for the component switched off "
+                f"and {w_on} for the one switched on"
+            )
+        self.vary_lambda = min(max(w_on, 0.0), 1.0)
+
+        info(
+            " @forces: vary_weight switches off the force component "
+            f"{self._vary_name(self._vary_off)} and switches on "
+            f"{self._vary_name(self._vary_on)}, from lambda = {self.vary_lambda:.8f}",
+            verbosity.low,
+        )
+
+    def _vary_name(self, k):
+        """The name of force component `k`, for the messages of vary_weight."""
+
+        fc = self.fcomp[k]
+        return (
+            f"'{fc.name}' (forcefield '{fc.ffield}')" if fc.name else f"'{fc.ffield}'"
+        )
+
+    @property
+    def vary_lambda(self):
+        """The progress of the switch of `vary_weight`: the weight of the
+        component switched on, 1 - lambda being that of the one switched off."""
+
+        if not self.vary_weight:
+            raise ValueError("The weights of the forces do not vary (vary_weight)")
+        return self.fcomp[self._vary_on].weight
+
+    @vary_lambda.setter
+    def vary_lambda(self, lam):
+        # the weights of the input components, which the bound components and
+        # those of the clones follow
+        self.fcomp[self._vary_off].weight = 1.0 - lam
+        self.fcomp[self._vary_on].weight = lam
+
+    def update_weights(self, step, end):
+        """Moves the switch of `vary_weight` at the end of step `step` (counted
+        from 0), for a switch that ends at step `end` (counted from 1).
+
+        Lambda moves by a fraction 1 / (end - step) of what is left to 1: it is
+        linear in the step, from its value at the start of the run (0, or that
+        of a restart) to exactly 1 at the end of step `end`, also when a restart
+        changes `end`. With a fresh start, lambda = (step + 1) / end after the
+        step. It stays 1 afterwards.
+        """
+
+        left = end - step
+        lam = self.vary_lambda
+        self.vary_lambda = 1.0 if left <= 1 else lam + (1.0 - lam) / left
+        info(
+            f" @forces: vary_weight lambda = {self.vary_lambda:.8f} after step {step}",
+            verbosity.high,
+        )
 
     def clone(self, beads, cell):
         """Duplicates the force object, so that it can be used to compute forces

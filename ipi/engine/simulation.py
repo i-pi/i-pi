@@ -506,6 +506,23 @@ class Simulation:
         if self.smotion is not None:
             self.smotion.step(step)
 
+        if not softexit.triggered:
+            self.update_weights(step)
+
+    def update_weights(self, step):
+        """Switches the weights of the forces of the systems that vary them
+        (`vary_weight`) at the end of step `step`, so that the outputs of the
+        step and the next step see the new weights. With `interleave`, the
+        systems switch in tasks, so that the forces of the component switched
+        on, which the work needs, are computed together."""
+
+        systems = [s for s in self.syslist if s.vary_weight]
+        if len(systems) > 1 and self.interleave and not self.jit:
+            scheduler.run([partial(s.update_weights, step) for s in systems])
+        else:
+            for s in systems:
+                s.update_weights(step)
+
     def stop(self):
         for k, f in self.fflist.items():
             f.stop()

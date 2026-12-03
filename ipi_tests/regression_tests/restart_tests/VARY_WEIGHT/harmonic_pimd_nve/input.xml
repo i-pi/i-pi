@@ -1,0 +1,43 @@
+<simulation verbosity='high'>
+  <ffsocket mode='unix' name='harmonic-1'>
+    <address> harm1 </address>
+  </ffsocket>
+  <ffsocket mode='unix' name='harmonic-2'>
+    <address> harm2 </address>
+  </ffsocket>
+  <total_steps>20</total_steps>
+  <output prefix='simulation'>
+    <trajectory filename='pos' stride='1' format='xyz' cell_units='angstrom'> positions{angstrom} </trajectory>
+    <trajectory filename='xc' stride='1' format='xyz'> x_centroid{angstrom} </trajectory>
+    <properties stride='1'> [ step, time, conserved, kinetic_md, potential, pot_component_raw(0), pot_component_raw(1), vary_weight_lambda, noneq_work ] </properties>
+  </output>
+  <prng>
+    <seed>18885</seed>
+  </prng>
+  <system>
+    <!-- deterministic (no thermostat, given momenta), so that runs with the
+         torch and JAX backends in separate processes follow the reference;
+         Fortran drivers (harm3d, k = 1.3 and 0.8), which connect before i-PI
+         sees the EXIT file of the interrupted run -->
+    <beads natoms='1' nbeads='4'>
+      <q shape='(4, 3)'> [ 0.0189, 0.0, 0.0, 0.0250, 0.002, -0.001, 0.0120, -0.003, 0.002, 0.0170, 0.001, 0.003 ] </q>
+      <p shape='(4, 3)'> [ 1.9, -0.6, 0.4, -1.2, 1.1, -0.8, 2.4, 0.3, -1.5, -0.7, -1.3, 0.9 ] </p>
+      <m shape='(1)'> [ 1837.36223469 ] </m>
+      <names shape='(1)'> [ H ] </names>
+    </beads>
+    <cell shape='(3, 3)' units='angstrom'> [ 200, 0, 0, 0, 200, 0, 0, 0, 200 ] </cell>
+    <motion mode='dynamics'>
+      <fixcom> False </fixcom>
+      <dynamics mode='nve'>
+        <timestep units='femtosecond'> 0.1 </timestep>
+      </dynamics>
+    </motion>
+    <forces vary_weight='harmonic-1'>
+      <force forcefield='harmonic-1' weight='1.0'/>
+      <force forcefield='harmonic-2' weight='0.0'/>
+    </forces>
+    <ensemble>
+      <temperature units='kelvin'> 300.0 </temperature>
+    </ensemble>
+  </system>
+</simulation>

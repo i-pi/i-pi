@@ -136,6 +136,12 @@ class InputEnsemble(Input):
 
         super(InputEnsemble, self).fetch()
 
+        if self.bias.vary_weight.fetch():
+            raise ValueError(
+                "vary_weight cannot switch the components of a bias: set it on "
+                "the <forces> of the system"
+            )
+
         ens = Ensemble(
             eens=self.eens.fetch(),
             temp=self.temperature.fetch(),

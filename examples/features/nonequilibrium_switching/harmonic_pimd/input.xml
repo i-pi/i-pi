@@ -1,0 +1,48 @@
+<simulation verbosity='medium'>
+  <!-- two harmonic potentials, evaluated within i-PI (no drivers to start):
+       a large force constant along y and z, the same in both potentials,
+       so that only the x direction changes during the switch -->
+  <ffdirect name='harmonic-1'>
+    <pes> harmonic </pes>
+    <parameters> { k1: 1.3, k2: 10.0, k3: 10.0 } </parameters>
+  </ffdirect>
+  <ffdirect name='harmonic-2'>
+    <pes> harmonic </pes>
+    <parameters> { k1: 0.8, k2: 10.0, k3: 10.0 } </parameters>
+  </ffdirect>
+  <total_steps> 4000 </total_steps>
+  <output prefix='simulation'>
+    <properties stride='10'> [ step, time{picosecond}, conserved, temperature{kelvin}, potential, pot_component_raw(0), pot_component_raw(1), vary_weight_lambda, noneq_work ] </properties>
+    <trajectory filename='xc' stride='10' format='xyz'> x_centroid{angstrom} </trajectory>
+    <checkpoint stride='1000'/>
+  </output>
+  <prng>
+    <seed> 18885 </seed>
+  </prng>
+  <system>
+    <initialize nbeads='4'>
+      <file mode='xyz'> init.xyz </file>
+      <cell mode='abc' units='angstrom'> [ 200, 200, 200 ] </cell>
+      <velocities mode='thermal' units='kelvin'> 300 </velocities>
+    </initialize>
+    <motion mode='dynamics'>
+      <fixcom> False </fixcom>
+      <dynamics mode='nvt'>
+        <timestep units='femtosecond'> 0.1 </timestep>
+        <thermostat mode='pile_l'>
+          <tau units='femtosecond'> 100 </tau>
+        </thermostat>
+      </dynamics>
+    </motion>
+    <!-- the weight of harmonic-1 goes linearly from 1 to 0 and that of
+         harmonic-2 from 0 to 1 over the run (vary_steps, which defaults to
+         total_steps, sets the step at which the switch ends) -->
+    <forces vary_weight='harmonic-1'>
+      <force forcefield='harmonic-1' weight='1.0'/>
+      <force forcefield='harmonic-2' weight='0.0'/>
+    </forces>
+    <ensemble>
+      <temperature units='kelvin'> 300 </temperature>
+    </ensemble>
+  </system>
+</simulation>

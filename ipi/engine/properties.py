@@ -351,6 +351,25 @@ class Properties:
                          argument index (zero-based) that indicates for which component of the hamiltonian the weight must be returned. """,
                 "func": (lambda index: self.ensemble.bweights[int(index)]),
             },
+            "vary_weight_lambda": {
+                "dimension": "number",
+                "help": "The progress of the switch of the force weights (vary_weight): the weight of the force component switched on.",
+                "longhelp": """The progress lambda of the linear switch between two force components set by
+                         the vary_weight attribute of <forces>: the weight of the component switched on, which goes
+                         from 0 to 1, that of the component switched off being 1 - lambda. Only with vary_weight.""",
+                "func": (lambda: self.forces.vary_lambda),
+            },
+            "noneq_work": {
+                "dimension": "energy",
+                "help": "The non-equilibrium work done on the system by the switch of the force weights (vary_weight), per bead.",
+                "longhelp": """The non-equilibrium work done on the system by the linear switch between two force components
+                         set by the vary_weight attribute of <forces>, per bead, as the potential: the sum of the
+                         changes of the energy at fixed positions and momenta when the weights change, at the end
+                         of each step. It is taken out of the conserved quantity, which stays constant. Kept in
+                         the checkpoints, so that it is accumulated over restarts. Its distribution over many
+                         switches gives free energy differences (Jarzynski, Crooks). Zero without vary_weight.""",
+                "func": (lambda: self.system.noneq_work),
+            },
             #      "ensemble_logweight":  {  "dimension": "",
             #                       "help" : "The (log) weight of the configuration in the biassed ensemble",
             #                       "func": (lambda: self.ensemble.bias/(Constants.kb*self.ensemble.temp)) },
@@ -981,6 +1000,7 @@ class Properties:
            system: The System object to be bound.
         """
 
+        self.system = system
         self.ensemble = system.ensemble
         self.motion = system.motion
         self.beads = system.beads

@@ -1,0 +1,13 @@
+driver_model harm3d
+driver_code fortran
+address harm1
+port 31415
+socket_mode unix
+flags -o 1.3
+
+driver_model harm3d
+driver_code fortran
+address harm2
+port 31416
+socket_mode unix
+flags -o 0.8

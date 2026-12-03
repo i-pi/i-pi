@@ -192,6 +192,9 @@ class InputSystem(Input):
 
         self.prefix.store(psys.prefix)
         self.forces.store(psys.fcomp)
+        self.forces.vary_weight.store(psys.vary_weight)
+        self.forces.vary_steps.store(psys.vary_steps)
+        self.forces.noneq_work.store(psys.noneq_work)
         self.ensemble.store(psys.ensemble)
         self.motion.store(psys.motion)
         self.beads.store(psys.beads)
@@ -224,6 +227,9 @@ class InputSystem(Input):
             ensemble=self.ensemble.fetch(),
             motion=self.motion.fetch(),
             prefix=self.prefix.fetch(),
+            vary_weight=self.forces.vary_weight.fetch(),
+            vary_steps=self.forces.vary_steps.fetch(),
+            noneq_work=self.forces.noneq_work.fetch(),
         )
 
         return rsys

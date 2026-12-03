@@ -1,0 +1,7 @@
+        filename                        format
+----------------------------------------------------------
+ref_simulation.out                       numpy
+ref_simulation.pos_0.xyz                  xyz
+ref_simulation.for_0.xyz                  xyz
+ref_simulation.xc.xyz                     xyz
+ref_simulation.vc.xyz                     xyz
