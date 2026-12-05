@@ -336,8 +336,8 @@ class Properties:
             "hweights_component": {
                 "dimension": "",
                 "help": "The Hamiltonian weight of one of the force components.",
-                "longhelp": """The weight that scales one of the force components in the Hamiltonian of the
-                         ensemble (hamiltonian_weights), which changes in Hamiltonian replica exchange and with ham_ramp.
+                "longhelp": """The weight of one of the force components in the ensemble
+                         (hamiltonian_weights), which changes in Hamiltonian replica exchange and with ham_ramp.
                          Takes one mandatory argument index (zero-based) that indicates for which force component
                          the weight must be returned. """,
                 "func": (lambda index: self.ensemble.hweights[int(index)]),

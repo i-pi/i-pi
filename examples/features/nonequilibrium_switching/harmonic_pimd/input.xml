@@ -12,7 +12,7 @@
   </ffdirect>
   <total_steps> 4000 </total_steps>
   <output prefix='simulation'>
-    <properties stride='10'> [ step, time{picosecond}, conserved, temperature{kelvin}, potential, ensemble_bias, pot_component_raw(0), pot_component_raw(1), hweights_component(0), hweights_component(1), ham_ramp_work ] </properties>
+    <properties stride='10'> [ step, time{picosecond}, conserved, temperature{kelvin}, potential, pot_component_raw(0), pot_component_raw(1), hweights_component(0), hweights_component(1), ham_ramp_work ] </properties>
     <trajectory filename='xc' stride='10' format='xyz'> x_centroid{angstrom} </trajectory>
     <checkpoint stride='1000'/>
   </output>
@@ -25,7 +25,7 @@
       <cell mode='abc' units='angstrom'> [ 200, 200, 200 ] </cell>
       <velocities mode='thermal' units='kelvin'> 300 </velocities>
     </initialize>
-    <!-- both components have a weight of 1: the ramp scales them -->
+    <!-- the weights of the two components are set by the ramp -->
     <forces>
       <force forcefield='harmonic-1'/>
       <force forcefield='harmonic-2'/>

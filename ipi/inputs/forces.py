@@ -40,7 +40,7 @@ class InputForceComponent(Input):
             {
                 "dtype": float,
                 "default": 1.0,
-                "help": "A scaling factor for this forcefield, to be applied before adding the force calculated by this forcefield to the total force.",
+                "help": "A scaling factor for this forcefield, to be applied before adding the force calculated by this forcefield to the total force. For the forces of a system it is replaced by the hamiltonian_weights of the ensemble, if these are given, and for the components of a bias by the bias_weights.",
             },
         ),
         "fd_epsilon": (

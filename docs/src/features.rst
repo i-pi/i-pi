@@ -362,9 +362,10 @@ Non-equilibrium Switching Between Potentials
 --------------------------------------------
 
 The ``ham_ramp`` motion class changes the ``hamiltonian_weights`` of the
-ensemble, which scale the force components of a system, linearly along a
-run. Combined with a dynamics in a ``multi`` motion, it switches a system
-from one potential to another, or switches a perturbation on. The
+ensemble, which are the weights of the force components of a system,
+linearly along a run. Combined with a dynamics in a ``multi`` motion, it
+switches a system from one potential to another, or switches a perturbation
+on. The properties are those of the potential with the current weights. The
 non-equilibrium work done by the ramp (property ``ham_ramp_work``) is taken
 out of the conserved quantity and kept in the checkpoints, so that the
 Jarzynski equality or the Crooks fluctuation theorem can be used to compute

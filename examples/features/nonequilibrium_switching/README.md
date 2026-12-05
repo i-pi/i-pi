@@ -26,16 +26,16 @@ to a new potential:
 
 There is one weight for each `<force>` component, in the same order, and any number of
 components: `[1, 0]` to `[1, 1]` switches on the second component on top of the first.
-The weights multiply the `weight` attribute of the components, which should then be 1 (the
-default) for those that are switched. After `k` steps the weights are
-`h_start + k/total_steps (h_end - h_start)`, and they stay at `h_end` after `total_steps`.
-The ramp sets the weights from the start of the run, replacing the `hamiltonian_weights`
-given in `<ensemble>`. With the ramp after the dynamics, as above, each step runs with the
-weights set at the end of the previous one.
+The Hamiltonian weights are the weights of the force components, and replace their `weight`
+attribute. After `k` steps the weights are `h_start + k/total_steps (h_end - h_start)`, and
+they stay at `h_end` after `total_steps`. The ramp sets the weights from the start of the
+run, replacing the `hamiltonian_weights` given in `<ensemble>`. With the ramp after the
+dynamics, as above, each step runs with the weights set at the end of the previous one.
 
-The Hamiltonian weights act as a bias of the ensemble: `potential`, `forces` and the other
-properties of the forces are those with all the weights equal to 1 (here, the sum of the two
-potentials), and the energy that is sampled is `potential + ensemble_bias`.
+`potential`, `forces` and the other properties are those of the potential with the current
+weights, which is the one that is sampled. With multiple time stepping each component is
+scaled at its own levels, so a force and its reference should be given the same weight. A
+component is not computed while its weight is zero, unless an output asks for it.
 
 Outputs:
 
@@ -45,7 +45,9 @@ Outputs:
   momenta when the weights change. For path integrals, exp(-beta W) with beta = 1/kT at the
   physical temperature gives the free energy difference of the ring polymer with the number
   of beads of the simulation;
-* `pot_component_raw(i)`: the potential of component `i`, without weights.
+* `pot_component_raw(i)`: the potential of component `i` without its weight. Here it is the
+  derivative of `potential` with respect to weight `i` (the integrand of thermodynamic
+  integration), and the potential with any other weights is a linear combination of these.
 
 The work is taken out of the conserved quantity (as for the hills of metadynamics), so that
 `conserved` stays constant within the integration error.

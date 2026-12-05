@@ -204,10 +204,9 @@ class InputHamiltonianRamp(InputDictionary):
 
     default_help = """HamiltonianRamp Motion class. It changes the hamiltonian_weights
                     of the ensemble linearly in steps, from h_start to h_end, and
-                    then leaves them at h_end: the force component i enters the dynamics
-                    scaled by its weight attribute times the current value of weight i.
-                    The force components that are switched should have a weight attribute
-                    of 1. The change of the energy at each step is the non-equilibrium
+                    then leaves them at h_end: the weight of the force component i is
+                    the current value of weight i, in place of its weight attribute.
+                    The change of the energy at each step is the non-equilibrium
                     work done on the system: it is removed from the conserved quantity,
                     and given by the property ham_ramp_work. The current weights are given by
                     hweights_component. The hamiltonian_weights given in the ensemble
