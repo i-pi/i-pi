@@ -547,6 +547,18 @@ bugs pass, and are no longer marked.
 - Tests: `engine/test_ham_ramp.py` (schedule, scaling of forces and energy, positions, momenta and work against
   velocity Verlet with the force constant of each step, drift of the conserved quantity, restarts, sizes).
 
+### Conserved quantity along `t_ramp` and `p_ramp`
+
+- `conserved` no longer jumps when a ramp changes the temperature or the pressure. `ensemble.econs` depends on
+  them at fixed positions and momenta: the spring energy goes as T^2, the barostats have `pext V` for each bead,
+  the Jacobian term `-kT log V` and a mass proportional to T. `TemperatureRamp.step` and `PressureRamp.step` now
+  take the change of `econs` out of `ensemble.eens`, as `ham_ramp` and replica exchange do, so that `conserved`
+  only has the integration error. Classical constant-volume runs do not change (no such term).
+- No new input or output: `eens` is in the checkpoints. The removed energy is not given as a property.
+- Tests: `engine/test_ramp_conserved.py`. The removed energy is that of the springs (4 beads, linear and
+  logarithmic ramp) and `dP V` per bead (isotropic and flexible barostat), and the drift of the conserved quantity
+  is below 1e-3 of it, also for a temperature ramp with a barostat. Without the change the drift is the whole jump.
+
 ## Status and work left
 
 ### Pre-existing bugs found and not fixed (need a decision)

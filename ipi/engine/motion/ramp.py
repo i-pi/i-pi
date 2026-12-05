@@ -48,10 +48,12 @@ class TemperatureRamp(Motion):
         super(TemperatureRamp, self).bind(ens, beads, nm, cell, bforce, prng, omaker)
 
     def step(self, step=None):
-        """Updates ensemble temperature. Yes, that's it everything else should follow through"""
+        """Updates the ensemble temperature, everything else follows through.
+        The change of the conserved quantity with the temperature, at fixed
+        positions and momenta, is removed from it."""
 
         self.current_step += 1
-        # just sets the temperature
+        econs = self.ensemble.econs
         if self.current_step >= self.total_steps:
             self.ensemble.temp = self.t_end
         else:
@@ -64,6 +66,7 @@ class TemperatureRamp(Motion):
                     self.t_start
                     + self.current_step * (self.t_end - self.t_start) / self.total_steps
                 )
+        self.ensemble.eens += econs - self.ensemble.econs
 
 
 class PressureRamp(Motion):
@@ -99,10 +102,12 @@ class PressureRamp(Motion):
         super(PressureRamp, self).bind(ens, beads, nm, cell, bforce, prng, omaker)
 
     def step(self, step=None):
-        """Updates ensemble temperature. Yes, that's it everything else should follow through"""
+        """Updates the ensemble pressure, everything else follows through.
+        The change of the conserved quantity with the pressure, at fixed
+        positions and momenta, is removed from it."""
 
         self.current_step += 1
-        # just sets the temperature
+        econs = self.ensemble.econs
         if self.current_step >= self.total_steps:
             self.ensemble.pext = self.p_end
         else:
@@ -115,6 +120,7 @@ class PressureRamp(Motion):
                     self.p_start
                     + self.current_step * (self.p_end - self.p_start) / self.total_steps
                 )
+        self.ensemble.eens += econs - self.ensemble.econs
 
 
 class HamiltonianRamp(Motion):
