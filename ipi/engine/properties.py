@@ -15,6 +15,7 @@ from ipi.utils.units import Constants, unit_to_internal
 from ipi.utils.mathtools import logsumlog, h2abc_deg
 from ipi.utils.io.inputs import io_xml
 from ipi.engine.motion.driven_dynamics import DrivenDynamics
+from ipi.engine.motion.ramp import HamiltonianRamp
 from ipi.utils.softexit import softexit
 
 __all__ = ["Properties", "Trajectories", "getkey", "getall", "help_latex", "help_rst"]
@@ -334,10 +335,22 @@ class Properties:
             },
             "hweights_component": {
                 "dimension": "",
-                "help": "The weight associated to the one part of the hamiltonian. ",
-                "longhelp": """The weight associated one part of the hamiltonian. Takes one mandatory
-                         argument index (zero-based) that indicates for which component of the hamiltonian the weight must be returned. """,
+                "help": "The Hamiltonian weight of one of the force components.",
+                "longhelp": """The weight that scales one of the force components in the Hamiltonian of the
+                         ensemble (hamiltonian_weights), which changes in Hamiltonian replica exchange and with ham_ramp.
+                         Takes one mandatory argument index (zero-based) that indicates for which force component
+                         the weight must be returned. """,
                 "func": (lambda index: self.ensemble.hweights[int(index)]),
+            },
+            "ham_ramp_work": {
+                "dimension": "energy",
+                "help": "The work done on the system by the ramp of the Hamiltonian weights (ham_ramp), per bead.",
+                "longhelp": """The non-equilibrium work done on the system by the ramp of the Hamiltonian weights
+                         (ham_ramp), per bead, as the potential: the sum of the changes of the energy, at fixed positions
+                         and momenta, when the weights change. It is removed from the conserved quantity, and kept in
+                         the checkpoints. Its distribution over many ramps gives free energy differences (Jarzynski, Crooks).
+                         Zero without ham_ramp.""",
+                "func": self.get_ham_ramp_work,
             },
             "ensemble_bias": {
                 "dimension": "energy",
@@ -346,9 +359,10 @@ class Properties:
             },
             "bweights_component": {
                 "dimension": "",
-                "help": "The weight associated to the one part of the hamiltonian. ",
-                "longhelp": """The weight associated one part of the hamiltonian. Takes one mandatory
-                         argument index (zero-based) that indicates for which component of the hamiltonian the weight must be returned. """,
+                "help": "The weight of one of the components of the bias.",
+                "longhelp": """The weight of one of the components of the bias of the ensemble (bias_weights),
+                         which changes in replica exchange. Takes one mandatory argument index (zero-based) that
+                         indicates for which component of the bias the weight must be returned. """,
                 "func": (lambda index: self.ensemble.bweights[int(index)]),
             },
             #      "ensemble_logweight":  {  "dimension": "",
@@ -1575,6 +1589,13 @@ class Properties:
             return self.forces.pot / self.beads.nbeads
         else:
             return self.forces.pots[int(bead)]
+
+    def get_ham_ramp_work(self):
+        """The work done by the ramps of the Hamiltonian weights, per bead."""
+
+        motions = getattr(self.motion, "mlist", [self.motion])
+        work = sum(m.work for m in motions if type(m) is HamiltonianRamp)
+        return work / self.beads.nbeads
 
     def get_kinmd(self, atom="", bead="", nm="", return_count=False):
         """Calculates the (bead-average) classical kinetic energy of the simulation (p^2/2m)

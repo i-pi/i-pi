@@ -35,6 +35,11 @@ class InputEnsemble(Input):
           quantity.
        stress: An optional array containing the terms of the stress tensor as
           [pxx, pxy, pxz, pyx, pyy .. pzy, pzz].
+       bias: Optional force components of a bias potential.
+       bias_weights: An optional array with the weight of each component of
+          the bias. Defaults to 1 for all.
+       hamiltonian_weights: An optional array with the weight that scales each
+          force component of the system in this ensemble. Defaults to 1 for all.
     """
 
     fields = {
@@ -81,7 +86,10 @@ class InputEnsemble(Input):
             {
                 "dtype": float,
                 "default": np.zeros(0),
-                "help": "Bias weights.",
+                "help": """The weights of the components of the bias: one value for each <force> of
+                        <bias>, in the same order (1 for all by default). They replace the weight attribute
+                        of those components. Replica exchange swaps them between the systems, and the property
+                        bweights_component gives their current values.""",
                 "dimension": "undefined",
             },
         ),
@@ -90,7 +98,18 @@ class InputEnsemble(Input):
             {
                 "dtype": float,
                 "default": np.zeros(0),
-                "help": "Hamiltonian weights.",
+                "help": """Weights that scale the force components in the Hamiltonian of this ensemble:
+                        one value for each <force> of the <forces> of the system, in the same order (1 for all
+                        by default). Component i enters the dynamics, the conserved quantity and the stress
+                        of the barostat multiplied by hamiltonian_weights[i], on top of its weight attribute.
+                        The scaling is applied as a bias, (hamiltonian_weights[i] - 1) times the component,
+                        which is integrated in the outermost level of multiple time stepping and is included
+                        in the property ensemble_bias. The properties computed from the forces of the system
+                        (potential, forces, pot_component, the virial estimators...) are those with all the
+                        weights equal to 1: the energy that is sampled is potential + ensemble_bias. Replica
+                        exchange swaps the weights between the systems (Hamiltonian replica exchange), and
+                        the ham_ramp motion changes them along a run. The property hweights_component gives
+                        their current values.""",
                 "dimension": "undefined",
             },
         ),

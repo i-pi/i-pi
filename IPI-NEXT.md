@@ -527,6 +527,26 @@ bugs pass, and are no longer marked.
   (`tau`), the momentum `p` its shape for each mode, the ensemble `stress` its sign, and the dynamics modes the
   barostats they take.
 
+### Ramp of the Hamiltonian weights (`ham_ramp`)
+
+- New motion mode `ham_ramp` (`HamiltonianRamp`, with `t_ramp` and `p_ramp` in `motion/ramp.py`), to be used in a
+  `multi` motion with a dynamics: it moves `ensemble.hweights` (`<hamiltonian_weights>`) linearly from `h_start` to
+  `h_end` in `total_steps` steps, for any number of force components, and then leaves them alone. The weights are
+  set at bind too, so those given in `<ensemble>` are replaced. Checkpoints hold `current_step` and the weights.
+- The change of `ensemble.econs` when the weights change, at fixed positions and momenta, is the non-equilibrium
+  work: it is accumulated in the `work` of the ramp (summed over the beads, written in checkpoints), taken out of
+  `ensemble.eens` so that the conserved quantity only has the integration error (O(dt^2), unit test), and given per
+  bead by the property `ham_ramp_work`. In `examples/features/nonequilibrium_switching` (4-bead harmonic switch)
+  the mean work of 16 trajectories is -8.63(3)e-4 Ha, against an analytic free energy difference of -8.776e-4 Ha.
+- No change to the forces: the weights act through the bias of the ensemble, as for Hamiltonian replica exchange,
+  so `potential`, `forces` and the estimators are those with all the weights 1, the sampled energy is
+  `potential + ensemble_bias`, and the scaled part of the forces is integrated in the outer MTS level. With
+  `--jit`, systems with a `multi` motion already run eagerly.
+- The help of `hamiltonian_weights` and `bias_weights` ("Hamiltonian weights.", "Bias weights.") now describes
+  what they do; the help of `bweights_component` was that of `hweights_component`.
+- Tests: `engine/test_ham_ramp.py` (schedule, scaling of forces and energy, positions, momenta and work against
+  velocity Verlet with the force constant of each step, drift of the conserved quantity, restarts, sizes).
+
 ## Status and work left
 
 ### Pre-existing bugs found and not fixed (need a decision)
@@ -548,6 +568,10 @@ bugs pass, and are no longer marked.
   as TorchScript cannot compile metatomic's `AtomisticModel` with the deferred annotations of Python 3.14 (CI
   runs Python 3.10 and 3.13; the tests skip without metatomic).
 - The metatomic LLPR test is a strict xfail for an upstream bug (metatrain).
+- `MultiMotion.fixcom` is true only if all its motions fix the centre of mass, and `fixatoms_dof` is the
+  intersection of theirs. The ramps (`t_ramp`, `p_ramp`, `ham_ramp`) are built without them, so a `multi` motion
+  with a ramp reports `fixcom=False` and no fixed atoms to the properties: `temperature` does not remove the
+  degrees of freedom that the dynamics constrains. Also on main.
 
 ### GPU performance and `torch.compile`
 - The cell and barostat state stay on the device, so that whole steps can be compiled. The remaining host

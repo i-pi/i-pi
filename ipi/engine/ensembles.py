@@ -68,7 +68,16 @@ class Ensemble:
         temp: The system's temperature.
         pext: The systems's pressure
         stressext: The system's stress tensor
-        bias: Explicit bias forces
+        bweights: The weights of the components of the explicit bias
+        hweights: The weights that scale the force components of the system in
+            the Hamiltonian of the ensemble. Force component i is added to the
+            bias with a scaling of hweights[i] - 1.
+        eens: The energy exchanged with the ensemble, part of the conserved
+            quantity
+
+    Attributes:
+        bias: The bias forces: the explicit bias components, and the scaled
+            copies of the force components of the system.
     """
 
     def __init__(

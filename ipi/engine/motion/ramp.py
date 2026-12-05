@@ -8,9 +8,11 @@ Algorithms implemented by Robert Meissner and Riccardo Petraglia, 2016
 # See the "licenses" directory for full license information.
 
 
+import numpy as np
+
 from ipi.engine.motion import Motion
 
-__all__ = ["TemperatureRamp", "PressureRamp"]
+__all__ = ["TemperatureRamp", "PressureRamp", "HamiltonianRamp"]
 
 
 class TemperatureRamp(Motion):
@@ -113,3 +115,63 @@ class PressureRamp(Motion):
                     self.p_start
                     + self.current_step * (self.p_end - self.p_start) / self.total_steps
                 )
+
+
+class HamiltonianRamp(Motion):
+    """Ramp of the Hamiltonian weights of the ensemble.
+
+    Moves `ensemble.hweights` linearly from `h_start` to `h_end` in
+    `total_steps` steps, and leaves them alone afterwards. The change of the
+    energy at each step, at fixed positions and momenta, is the work done on
+    the system: it is accumulated in `work` (summed over the beads) and
+    removed from the conserved quantity.
+    """
+
+    def __init__(
+        self,
+        fixcom=False,
+        fixatoms_dof=None,
+        h_start=None,
+        h_end=None,
+        total_steps=0,
+        current_step=0,
+        work=0.0,
+    ):
+        super(HamiltonianRamp, self).__init__()
+        self.h_start = np.asarray(h_start, float)
+        self.h_end = np.asarray(h_end, float)
+        self.total_steps = total_steps
+        self.current_step = current_step
+        self.work = work
+
+    def weights(self):
+        """The weights at the current step of the ramp."""
+
+        x = 1.0
+        if self.current_step < self.total_steps:
+            x = self.current_step / self.total_steps
+        return (1 - x) * self.h_start + x * self.h_end
+
+    def bind(self, ens, beads, nm, cell, bforce, prng, omaker):
+        super(HamiltonianRamp, self).bind(ens, beads, nm, cell, bforce, prng, omaker)
+        if not len(self.h_start) == len(self.h_end) == len(ens.hweights):
+            raise ValueError(
+                "h_start and h_end of ham_ramp must have one weight for each of "
+                f"the {len(ens.hweights)} force components"
+            )
+        # the ramp sets the weights from the start, also if they differ from
+        # the hamiltonian_weights of the ensemble
+        ens.hweights = self.weights()
+
+    def step(self, step=None):
+        """Moves the Hamiltonian weights one step along the ramp."""
+
+        if self.current_step >= self.total_steps:
+            return
+        self.current_step += 1
+        # the energy changes with the weights, at fixed positions and momenta
+        econs = self.ensemble.econs
+        self.ensemble.hweights = self.weights()
+        work = float(self.ensemble.econs - econs)
+        self.work += work
+        self.ensemble.eens -= work
