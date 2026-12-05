@@ -358,6 +358,36 @@ of expensive computations.
 | DOI: `10.1063/1.463137 <http://dx.doi.org/10.1063/1.463137>`__ —
   BibTeX: `fetch <http://www.doi2bib.org/bib/10.1063%2F1.463137>`__
 
+Non-equilibrium Switching Between Potentials
+--------------------------------------------
+
+The ``ham_ramp`` motion class changes the ``hamiltonian_weights`` of the
+ensemble, which are the weights of the force components of a system,
+linearly along a run. Combined with a dynamics in a ``multi`` motion, it
+switches a system from one potential to another, or switches a perturbation
+on. The properties are those of the potential with the current weights. The
+non-equilibrium work done by the ramp (property ``ham_ramp_work``) is taken
+out of the conserved quantity and kept in the checkpoints, so that the
+Jarzynski equality or the Crooks fluctuation theorem can be used to compute
+free energy differences from many such trajectories, also with path
+integrals. See ``examples/features/nonequilibrium_switching``.
+
+| **Main contributors:** Mariana Rossi, Michele Ceriotti
+| **Theory:**
+| C. Jarzynski, *“Nonequilibrium Equality for Free Energy Differences”*,
+  Phys. Rev. Lett. 78, 2690 (1997)
+| DOI:
+  `10.1103/PhysRevLett.78.2690 <http://dx.doi.org/10.1103/PhysRevLett.78.2690>`__
+  — BibTeX:
+  `fetch <http://www.doi2bib.org/bib/10.1103%2FPhysRevLett.78.2690>`__
+| G. E. Crooks, *“Entropy production fluctuation theorem and the
+  nonequilibrium work relation for free energy differences”*, Phys. Rev. E
+  60, 2721 (1999)
+| DOI:
+  `10.1103/PhysRevE.60.2721 <http://dx.doi.org/10.1103/PhysRevE.60.2721>`__
+  — BibTeX:
+  `fetch <http://www.doi2bib.org/bib/10.1103%2FPhysRevE.60.2721>`__
+
 Open Path Integrals
 -------------------
 

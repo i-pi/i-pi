@@ -14,7 +14,7 @@ import ipi.engine.forces as force_module
 from ipi.engine.beads import Beads
 from ipi.engine.cell import Cell
 from ipi.engine.forcefields import FFDirect, FFEval
-from ipi.engine.forces import Forces, ForceComponent, ScaledForceComponent
+from ipi.engine.forces import Forces, ForceComponent
 from ipi.utils import scheduler
 from ipi.utils.array_backend import to_numpy, xp
 from ipi_tests.unit_tests.engine.inputs import PrescribedPolynomial, harmonic_input
@@ -87,8 +87,6 @@ def test_contracted_components_and_mts_levels(reference_system, contracted):
     for actual, ref in zip(forces.mforces, refs):
         np.testing.assert_allclose(to_numpy(actual.beads.q), ref["q"], atol=1e-13)
         assert to_numpy(actual.pot) == pytest.approx(ref["energy"].sum())
-        scaled = ScaledForceComponent(actual, scaling=-0.4)
-        assert to_numpy(scaled.pot) == pytest.approx(-0.4 * ref["energy"].sum())
     totals = {}
     for quantity in ["force", "energy", "virial"]:
         totals[quantity] = sum(
@@ -418,32 +416,6 @@ def test_extras_follow_weight_changes(force_system):
     forces.mforces[1].weight = 0.0
     np.testing.assert_allclose(forces.extras["energy"], energy)
     assert forces.extras["label"] == ["first"] * 4
-
-
-@pytest.mark.parametrize("scaling", [0.0, -0.5, 2.0])
-def test_scaled_component_updates_energy_force_and_virial(force_system, scaling):
-
-    beads, _, forces = force_system(
-        [ForceComponent("harmonic", interpolate_extras=["energy"])]
-    )
-    scaled = ScaledForceComponent(forces.mforces[0], scaling=scaling)
-    for displacement in [1.0, 2.0]:
-        beads.q_[:] *= displacement
-        q = beads.q.copy()
-        energy = 0.5 * np.sum(q * q, axis=1)
-        np.testing.assert_allclose(scaled.f, -scaling * q)
-        np.testing.assert_allclose(scaled.pots, scaling * energy)
-        np.testing.assert_allclose(
-            scaled.vir, -scaling * np.sum([np.triu(np.outer(a, a)) for a in q], axis=0)
-        )
-        assert bool(scaled.extras) == (scaling != 0)
-        if scaling != 0:
-            # interpolated extras are scaled as the energy, the others are copied
-            np.testing.assert_allclose(scaled.extras["energy"], scaling * energy)
-            assert scaled.extras["label"] == ["harmonic"] * 4
-            np.testing.assert_allclose(forces.mforces[0].extras["energy"], energy)
-    scaled.scaling = 3
-    np.testing.assert_allclose(scaled.f, -3 * beads.q)
 
 
 @pytest.mark.parametrize("bad", ["missing", "nonnumeric", "extra-key"])

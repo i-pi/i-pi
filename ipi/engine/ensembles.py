@@ -20,7 +20,7 @@ from ipi.utils.units import Constants
 from ipi.engine.thermostats import *
 from ipi.engine.barostats import *
 from ipi.engine.motion.alchemy import *
-from ipi.engine.forces import Forces, ScaledForceComponent
+from ipi.engine.forces import Forces
 
 __all__ = ["Ensemble", "ensemble_swap"]
 
@@ -68,7 +68,15 @@ class Ensemble:
         temp: The system's temperature.
         pext: The systems's pressure
         stressext: The system's stress tensor
-        bias: Explicit bias forces
+        bweights: The weights of the components of the explicit bias
+        hweights: The weights of the force components of the system, in the
+            ensemble so that they can be exchanged between replicas, or
+            changed along a run.
+        eens: The energy exchanged with the ensemble, part of the conserved
+            quantity
+
+    Attributes:
+        bias: The forces of the bias components.
     """
 
     def __init__(
@@ -206,25 +214,23 @@ class Ensemble:
             dpipe(self.bweights_, fc.weight_, i)
             i += 1
 
-        # add Hamiltonian REM bias components
+        # the weights of the force components are the Hamiltonian weights of
+        # the ensemble, that are by default those given to the components
+        weights = np.array([float(fc.weight) for fc in self.forces.mforces])
         if len(self.hweights) == 0:
-            self.hweights_ = depend_array(
-                name="hweights", value=np.ones(len(self.forces.mforces)), host=True
+            self.hweights_ = depend_array(name="hweights", value=weights, host=True)
+        elif len(self.hweights) != len(weights):
+            raise ValueError(
+                "hamiltonian_weights must have one weight for each of the "
+                f"{len(weights)} force components"
             )
-        # the bias is non-zero with bias components, or Hamiltonian weights other than 1
-        self.has_bias_ = depend_value(
-            name="has_bias",
-            func=lambda: (
-                len(self.bcomp) > 0 or np.mean((self.hweights - 1) ** 2) > 1e-20
-            ),
-            dependencies=[self.hweights_],
-        )
-
-        # we use ScaledForceComponents to replicate the physical forces without them being actually recomputed
-        for ic in range(len(self.forces.mforces)):
-            sfc = ScaledForceComponent(self.forces.mforces[ic], 1.0)
-            self.bias.add_component(self.forces.mbeads[ic], self.forces.mrpc[ic], sfc)
-            dsetfunc(sfc.scaling_, lambda i=ic: self.hweights[i] - 1, [self.hweights_])
+        elif np.any((weights != 1) & (weights != self.hweights)):
+            warning(
+                "The weights of the force components are replaced by the hamiltonian_weights of the ensemble"
+            )
+        for i, fc in enumerate(self.forces.mforces):
+            dpipe(self.hweights_, fc.weight_, i)
+        self.has_bias_ = depend_value(name="has_bias", value=len(self.bcomp) > 0)
 
         self._elist = []
 

@@ -21,11 +21,13 @@ Classes:
       writing the checkpoints.
 """
 
+import numpy as np
+
 from ipi.engine.motion import *
 from ipi.utils.inputvalue import *
 from ipi.utils.units import *
 
-__all__ = ["InputTemperatureRamp", "InputPressureRamp"]
+__all__ = ["InputTemperatureRamp", "InputPressureRamp", "InputHamiltonianRamp"]
 
 
 class InputTemperatureRamp(InputDictionary):
@@ -155,3 +157,68 @@ class InputPressureRamp(InputDictionary):
     def fetch(self):
         rv = super(InputPressureRamp, self).fetch()
         return rv
+
+
+class InputHamiltonianRamp(InputDictionary):
+    """Hamiltonian ramp options.
+
+    Contains options controlling a ramp of the Hamiltonian weights
+
+    """
+
+    fields = {
+        "h_start": (
+            InputArray,
+            {
+                "dtype": float,
+                "default": np.zeros(0),
+                "help": "Initial Hamiltonian weights, one for each force component",
+            },
+        ),
+        "h_end": (
+            InputArray,
+            {
+                "dtype": float,
+                "default": np.zeros(0),
+                "help": "Final Hamiltonian weights, one for each force component",
+            },
+        ),
+        "total_steps": (
+            InputValue,
+            {"dtype": int, "default": 0, "help": "Total number of steps for the ramp"},
+        ),
+        "current_step": (
+            InputValue,
+            {"dtype": int, "default": 0, "help": "Current step along the ramp"},
+        ),
+        "work": (
+            InputValue,
+            {
+                "dtype": float,
+                "dimension": "energy",
+                "default": 0.0,
+                "help": "Work done on the system by the ramp so far, summed over the beads. Written in the checkpoints, so that it accumulates over restarts.",
+            },
+        ),
+    }
+
+    default_help = """HamiltonianRamp Motion class. It changes the hamiltonian_weights
+                    of the ensemble linearly in steps, from h_start to h_end, and
+                    then leaves them at h_end: the weight of the force component i is
+                    the current value of weight i, in place of its weight attribute.
+                    The change of the energy at each step is the non-equilibrium
+                    work done on the system: it is removed from the conserved quantity,
+                    and given by the property ham_ramp_work. The current weights are given by
+                    hweights_component. The hamiltonian_weights given in the ensemble
+                    are replaced by those of the ramp. It should be combined with a
+                    dynamics class, using a MultiMotion."""
+    default_label = "HRAMP"
+
+    def store(self, ramp):
+        if ramp == {}:
+            return
+        self.h_start.store(ramp.h_start)
+        self.h_end.store(ramp.h_end)
+        self.total_steps.store(ramp.total_steps)
+        self.current_step.store(ramp.current_step)
+        self.work.store(ramp.work)

@@ -584,113 +584,6 @@ dproperties(
 )
 
 
-class ScaledForceComponent:
-    """A force component that is another one (`baseforce`) multiplied by
-    `scaling`: its energies, forces, virials and the extras that are
-    interpolated as physical quantities are those of the base component times
-    the scaling, e.g. for the bias of Hamiltonian replica exchange.
-
-    Depend objects:
-       scaling: The scaling factor. The base component is not evaluated when
-          it is zero.
-       f, pots, virs, extras: The scaled quantities of the base component.
-       pot, vir: Their sums over the replicas.
-    """
-
-    def __init__(self, baseforce, scaling=1):
-        self.bf = baseforce
-        self.name = baseforce.name
-        self.nbeads = baseforce.nbeads
-        self.ffield = baseforce.ffield
-        self.scaling_ = depend_value(name="scaling", value=scaling)
-        self.f_ = depend_array(
-            name="f",
-            func=lambda: (
-                self.scaling * self.bf.f
-                if self.scaling != 0
-                else xp.zeros((self.bf.nbeads, 3 * self.bf.natoms))
-            ),
-            value=np.zeros((self.bf.nbeads, 3 * self.bf.natoms)),
-            dependencies=[self.bf.f_, self.scaling_],
-        )
-        self.pots_ = depend_array(
-            name="pots",
-            func=self.get_pots,
-            value=np.zeros(self.bf.nbeads),
-            dependencies=[self.bf.pots_, self.scaling_],
-        )
-        self.virs_ = depend_array(
-            name="virs",
-            func=lambda: self.scaling * self.bf.virs,
-            value=np.zeros((self.bf.nbeads, 3, 3)),
-            dependencies=[self.bf.virs_, self.scaling_],
-        )
-        self.extras_ = depend_value(
-            name="extras",
-            func=self.get_extras,
-            value={},
-            dependencies=[self.bf.extras_, self.scaling_],
-        )
-
-        # total potential and total virial
-        self.pot_ = depend_value(
-            name="pot", func=(lambda: self.pots.sum()), dependencies=[self.pots_]
-        )
-        self.vir_ = depend_array(
-            name="vir",
-            func=self.get_vir,
-            value=np.zeros((3, 3)),
-            dependencies=[self.virs_],
-        )
-
-        # pipes weight from the force, since the scaling is applied on top of that
-        self.weight_ = depend_value(name="weight", value=0)
-        dpipe(self.bf.weight_, self.weight_)
-        self.mts_weights = self.bf.mts_weights
-        self.interpolate_extras = self.bf.interpolate_extras
-
-    def get_pots(self):
-        return (
-            self.scaling * self.bf.pots
-            if self.scaling != 0
-            else xp.zeros(self.bf.nbeads)
-        )
-
-    def get_extras(self):
-        """Extras of the base component, scaling those that are interpolated
-        as physical quantities."""
-
-        # the extras are numpy arrays, and the scaling may be a backend scalar
-        scaling = float(self.scaling)
-        if scaling == 0:
-            return {}
-        extras = dict(self.bf.extras)
-        for e in self.interpolate_extras:
-            extras[e] = scaling * extras[e]
-        return extras
-
-    def get_vir(self):
-        """Sums the virial of each replica.
-
-        Not the actual system virial, as it has not been divided by either the
-        number of beads or the cell volume.
-
-        Returns:
-            Virial sum.
-        """
-
-        return self.virs.sum(axis=0)
-
-    def queue(self):
-        pass  # this should be taken care of when the force/potential/etc is accessed
-
-
-dproperties(
-    ScaledForceComponent,
-    ["weight", "scaling", "f", "pots", "pot", "virs", "vir", "extras"],
-)
-
-
 class MTSForces:
     """The forces and virials of the components that act at a level of a
     multiple time stepping scheme, weighted by their weights and by their MTS
@@ -802,18 +695,6 @@ class Forces:
         self.bound = False
         # auxiliary systems for the finite differences of the fourth-order term
         self.aux = {}
-
-    def add_component(self, nbeads, nrpc, nforces):
-        self.mrpc.append(nrpc)
-        self.mbeads.append(nbeads)
-        self.mforces.append(nforces)
-        self.nforces += 1
-        ddeps(self.f_, [nforces.f_])
-        ddeps(self.pots_, [nforces.pots_])
-        ddeps(self.virs_, [nforces.virs_])
-        ddeps(self.extras_, [nforces.extras_])
-        for dep in (self.f_, self.pots_, self.virs_, self.extras_):
-            ddeps(dep, [nforces.weight_])
 
     def bind(self, beads, cell, fcomponents, fflist, open_paths, output_maker):
         """Binds beads, cell and forces to the forcefield.
@@ -1098,6 +979,9 @@ class Forces:
         nforce.bind(
             nbeads, ncell, self.fcomp, self.ff, self.open_paths, self.output_maker
         )
+        # the weights of the components follow those of this object
+        for component, clone in zip(self.mforces, nforce.mforces):
+            dpipe(component.weight_, clone.weight_)
         return nforce
 
     def dump_state(self):

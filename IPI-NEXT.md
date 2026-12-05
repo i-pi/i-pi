@@ -153,7 +153,9 @@ or because they were approved explicitly:
   Also, the integrators skipped the bias (`ensemble.has_bias` was false) whenever the Hamiltonian weights
   differed from 1 (since 5e863291), so the replicas evolved with the unscaled Hamiltonian, and with no explicit
   bias, while the conserved quantity, the exchange acceptance and the barostat included them. This changes
-  the results of Hamiltonian replica exchange runs. New unit test.
+  the results of Hamiltonian replica exchange runs. New unit test. The weights are now those of the force
+  components, and no longer go through the bias (see "Hamiltonian weights are the weights of the force
+  components").
 - Replica exchange with GLE thermostats: an accepted exchange multiplied the momenta of the GLE (`s`) by
   T_j / T_i (since 2018). They are mass-scaled, with variance kB T, so they scale by sqrt(T_j / T_i), as the
   momenta of the beads. The atomic momenta were right at the exchange (`s[0]` is reset from them at each GLE
@@ -173,9 +175,9 @@ or because they were approved explicitly:
   `mtd_update` are converted to numpy at this boundary, so PLUMED also works with the torch backend (and
   again with numpy, which failed on the read-only masses of the depend properties).
 - Missing dependencies of the forces: the fourth-order Suzuki-Chin term on alpha, the total SC virial on the
-  per-bead ones (it depended on the SC potential), and the combined extras and the components added to a bias
-  (`add_component`) on the component weights; they gave stale values when these changed (e.g. the extras of a
-  bias whose weights are exchanged by replica exchange). New unit tests.
+  per-bead ones (it depended on the SC potential), and the combined extras on the component weights; they gave
+  stale values when these changed (e.g. the extras of a bias whose weights are exchanged by replica exchange).
+  New unit tests.
 - A forcefield that returns a non-symmetric virial gets a warning, once per forcefield: as on main, only the
   upper triangle of the virial is used.
 - Force copies (`dump_state`/`load_state`, `transfer_forces`): forces that were not up to date when the state
@@ -527,6 +529,67 @@ bugs pass, and are no longer marked.
   (`tau`), the momentum `p` its shape for each mode, the ensemble `stress` its sign, and the dynamics modes the
   barostats they take.
 
+### Ramp of the Hamiltonian weights (`ham_ramp`)
+
+- New motion mode `ham_ramp` (`HamiltonianRamp`, with `t_ramp` and `p_ramp` in `motion/ramp.py`), to be used in a
+  `multi` motion with a dynamics: it moves `ensemble.hweights` (`<hamiltonian_weights>`) linearly from `h_start` to
+  `h_end` in `total_steps` steps, for any number of force components, and then leaves them alone. The weights are
+  set at bind too, so those given in `<ensemble>` are replaced. Checkpoints hold `current_step` and the weights.
+- The change of `ensemble.econs` when the weights change, at fixed positions and momenta, is the non-equilibrium
+  work: it is accumulated in the `work` of the ramp (summed over the beads, written in checkpoints), taken out of
+  `ensemble.eens` so that the conserved quantity only has the integration error (O(dt^2), unit test), and given per
+  bead by the property `ham_ramp_work`. In `examples/features/nonequilibrium_switching` (4-bead harmonic switch)
+  the mean work of 16 trajectories is -8.63(3)e-4 Ha, against an analytic free energy difference of -8.776e-4 Ha.
+- The ramp only sets the weights: these are the weights of the force components (next section), so `potential`,
+  `forces` and the estimators are those of the potential with the current weights. With `--jit`, systems with a
+  `multi` motion already run eagerly.
+- The help of `hamiltonian_weights` and `bias_weights` ("Hamiltonian weights.", "Bias weights.") now describes
+  what they do; the help of `bweights_component` was that of `hweights_component`.
+- Tests: `engine/test_ham_ramp.py` (schedule, positions, momenta and work against velocity Verlet with the force
+  constant of each step, drift of the conserved quantity, restarts, sizes).
+
+### Hamiltonian weights are the weights of the force components
+
+- `<hamiltonian_weights>` of the ensemble are now the weights of the `<force>` components: `Ensemble.bind` pipes
+  them into the `weight` of the bound components, as it does for `bias_weights` and the components of the bias.
+  On main each component was copied into the bias with a scaling of `h_i - 1` (`ScaledForceComponent`), with all
+  weights equal to 1 as the reference. They stay in the ensemble, so that replica exchange swaps them and
+  `ham_ramp` changes them.
+- What changes for inputs with weights other than 1 (the sampled ensemble and `conserved` do not):
+  - `potential`, `forces`, `pressure_md`, `pot_component` and the estimators are those with the weights, and
+    `ensemble_bias` is only that of `<bias>`. On main they were those with all the weights 1, and the rest was
+    in `ensemble_bias`. `pot_component_raw` still gives each component without its weight.
+  - with multiple time stepping each component is scaled at its own levels. On main the scaled part was in the
+    outer level, and a component whose MTS weights sum to zero (the reference of a `[-1, 1]` splitting) was not
+    scaled at all.
+  - a component is not computed while its weight is zero.
+  - motions and estimators that do not add the bias (geop, neb, phonons, the copies of the forces of the
+    finite-difference estimators) see the weights: `Forces.clone` pipes the weights of the components to the
+    clone, also for the clones of a bias, which did not follow `bias_weights`.
+  - the weights replace the `weight` attribute of the components (with a warning if that is not 1 and differs)
+    instead of multiplying it, and are equal to it by default. A wrong number of weights is an error at bind.
+- To keep the properties of a reference potential and deform it, as the weights did on main, add the deformation
+  to `<bias>`.
+- Removed: `ScaledForceComponent`, `Forces.add_component` and their tests. With no `<bias>` the bias of the
+  ensemble has no components.
+- Tests, in `engine/test_ham_ramp.py` and `engine/test_replica_exchange_invariants.py`: forces, potential and
+  `pot_component_raw` against the weighted sums, default and replacement of the weights, MTS levels and
+  trajectory against the same weights given to the components, clones, requests to the forcefields after a
+  component is switched off, exchange of the weights with the change of `lpens`. The 16 trajectories of the
+  example give the same work and conserved quantity as with the bias, to all printed digits.
+
+### Conserved quantity along `t_ramp` and `p_ramp`
+
+- `conserved` no longer jumps when a ramp changes the temperature or the pressure. `ensemble.econs` depends on
+  them at fixed positions and momenta: the spring energy goes as T^2, the barostats have `pext V` for each bead,
+  the Jacobian term `-kT log V` and a mass proportional to T. `TemperatureRamp.step` and `PressureRamp.step` now
+  take the change of `econs` out of `ensemble.eens`, as `ham_ramp` and replica exchange do, so that `conserved`
+  only has the integration error. Classical constant-volume runs do not change (no such term).
+- No new input or output: `eens` is in the checkpoints. The removed energy is not given as a property.
+- Tests: `engine/test_ramp_conserved.py`. The removed energy is that of the springs (4 beads, linear and
+  logarithmic ramp) and `dP V` per bead (isotropic and flexible barostat), and the drift of the conserved quantity
+  is below 1e-3 of it, also for a temperature ramp with a barostat. Without the change the drift is the whole jump.
+
 ## Status and work left
 
 ### Pre-existing bugs found and not fixed (need a decision)
@@ -548,6 +611,10 @@ bugs pass, and are no longer marked.
   as TorchScript cannot compile metatomic's `AtomisticModel` with the deferred annotations of Python 3.14 (CI
   runs Python 3.10 and 3.13; the tests skip without metatomic).
 - The metatomic LLPR test is a strict xfail for an upstream bug (metatrain).
+- `MultiMotion.fixcom` is true only if all its motions fix the centre of mass, and `fixatoms_dof` is the
+  intersection of theirs. The ramps (`t_ramp`, `p_ramp`, `ham_ramp`) are built without them, so a `multi` motion
+  with a ramp reports `fixcom=False` and no fixed atoms to the properties: `temperature` does not remove the
+  degrees of freedom that the dynamics constrains. Also on main.
 
 ### GPU performance and `torch.compile`
 - The cell and barostat state stay on the device, so that whole steps can be compiled. The remaining host

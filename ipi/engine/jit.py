@@ -209,14 +209,11 @@ def _driver_in_step(ff):
 
 
 def _components(system):
-    """The force components of `system`, and those of its bias. The copies
-    of the physical forces in the bias (`ScaledForceComponent`, e.g. for the
-    weights of Hamiltonian replica exchange) are given as the components they
-    copy."""
+    """The force components of `system`, and those of its bias."""
 
     components = list(system.forces.mforces)
     if system.ensemble.has_bias:
-        components += [getattr(c, "bf", c) for c in system.ensemble.bias.mforces]
+        components += list(system.ensemble.bias.mforces)
     return components
 
 

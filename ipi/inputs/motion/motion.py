@@ -41,6 +41,7 @@ from ipi.engine.motion import (
     InstantonMotion,
     TemperatureRamp,
     PressureRamp,
+    HamiltonianRamp,
     AtomSwap,
     Planetary,
     AlKMC,
@@ -63,7 +64,7 @@ from .scphonons import InputSCPhonons
 from .alchemy import InputAlchemy
 from .atomswap import InputAtomSwap
 from .planetary import InputPlanetary
-from .ramp import InputTemperatureRamp, InputPressureRamp
+from .ramp import InputTemperatureRamp, InputPressureRamp, InputHamiltonianRamp
 from .al6xxx_kmc import InputAlKMC
 from .driven_dynamics import InputDrivenDynamics
 from ipi.utils.units import *
@@ -105,6 +106,7 @@ class InputMotionBase(Input):
                     "constrained_dynamics",
                     "t_ramp",
                     "p_ramp",
+                    "ham_ramp",
                     "alchemy",
                     "atomswap",
                     "planetary",
@@ -220,6 +222,10 @@ class InputMotionBase(Input):
             InputPressureRamp,
             {"default": {}, "help": "Option for pressure ramp"},
         ),
+        "ham_ramp": (
+            InputHamiltonianRamp,
+            {"default": {}, "help": "Option for Hamiltonian weights ramp"},
+        ),
         "instanton": (
             InputInst,
             {"default": {}, "help": "Option for Instanton optimization"},
@@ -309,6 +315,9 @@ class InputMotionBase(Input):
         elif type(sc) is PressureRamp:
             self.mode.store("p_ramp")
             self.p_ramp.store(sc)
+        elif type(sc) is HamiltonianRamp:
+            self.mode.store("ham_ramp")
+            self.ham_ramp.store(sc)
         elif type(sc) is AlKMC:
             self.mode.store("al-kmc")
             self.al6xxx_kmc.store(sc)
@@ -429,6 +438,8 @@ class InputMotionBase(Input):
             sc = TemperatureRamp(**self.t_ramp.fetch())
         elif self.mode.fetch() == "p_ramp":
             sc = PressureRamp(**self.p_ramp.fetch())
+        elif self.mode.fetch() == "ham_ramp":
+            sc = HamiltonianRamp(**self.ham_ramp.fetch())
         elif self.mode.fetch() == "al-kmc":
             sc = AlKMC(
                 fixcom=fixcom, fixatoms_dof=fixatoms_dof, **self.al6xxx_kmc.fetch()
