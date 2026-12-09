@@ -374,15 +374,17 @@ class ElectricDipole:
                     if "[eAng]" in raw:
                         factor = UnitMap["length"]["angstrom"]
 
-                    pattern = r"[-+]?\d*\.\d+(?:[eE][-+]?\d+)?|\b[-+]?\d+\b"
+                    pattern = (
+                        r"(?<![\w.])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?(?![\w.])"
+                    )
                     matches = list(re.findall(pattern, raw))
                     if len(matches) != 3:
                         raise ValueError(
                             "wrong number of extracted values from the extra string: they should be 3."
                         )
                     else:
-                        dipole[n] = float(factor) * np.asarray(matches)
-                    return dipole
+                        dipole[n] = float(factor) * np.asarray(matches, dtype=float)
+                return dipole
             else:
                 raise ValueError(
                     "Error in '_get_dipole': can not extract dipole from the extra string."
