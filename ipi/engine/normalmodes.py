@@ -75,6 +75,8 @@ class NormalModes:
        omegak: The normal mode frequencies for the free ring polymer.
           Trotter values, or economised ("eco") values fitted to reproduce
           harmonic radii of gyration. Depends on omegan, mode and nm_freqs.
+       o_omegak: Corresponding frequencies for open paths. The Eco fit also
+          reproduces the harmonic end-to-end variance.
        prop_pq: An array holding the exact normal mode propagator for the
           free ring polymer, using mass scaled coordinates.
           See J. Chem. Phys. 133, 124101 (2010). Depends on the bead masses
@@ -192,10 +194,10 @@ class NormalModes:
         # indices of the coordinates of the atoms with open paths
         self.open_paths_coords = nmtransform.open_columns(self.open_paths)
 
-        # eco springs are only defined for closed, distinguishable paths
+        # Both closed and open Eco springs require distinguishable particles.
         if self.mode == "eco":
-            if len(self.bosons) > 0 or len(self.open_paths) > 0:
-                raise ValueError("ECO mode cannot be used with bosons or open paths.")
+            if len(self.bosons) > 0:
+                raise ValueError("ECO mode cannot be used with bosons.")
             if len(self.nm_freqs) != 1:
                 raise ValueError(
                     "ECO mode requires one frequency, the maximum physical frequency to be reproduced."
@@ -286,7 +288,7 @@ class NormalModes:
             name="o_omegak",
             value=np.zeros(self.beads.nbeads, float),
             func=self.get_o_omegak,
-            dependencies=[self.omegan_],
+            dependencies=[self.omegan_, self.nm_freqs_, self.mode_],
         )
 
         # sets up "dynamical" masses -- mass-scalings to give the correct RPMD/CMD dynamics.
@@ -484,13 +486,20 @@ class NormalModes:
         return xp.asarray(self.omegan * nmtransform.nm_eva(self.nbeads))
 
     def get_o_omegak(self):
-        """Gets the normal mode frequencies for a open path.
+        """Gets the normal mode frequencies for an open path.
 
         Returns:
            A list of the normal mode frequencies for the free polymer.
            The first element is the centroid frequency (0.0).
         """
 
+        if self.mode == "eco" and len(self.open_paths) > 0:
+            from ipi.utils.eco import eco_o_eva
+
+            xmax = self.nm_freqs[0] * self.nbeads / self.omegan
+            # Refit from Matsubara on a temperature or cutoff change. Fitted
+            # plateaus can have zero gaps at machine precision.
+            return xp.asarray(self.omegan * eco_o_eva(self.nbeads, xmax))
         return xp.asarray(self.omegan * nmtransform.o_nm_eva(self.nbeads))
 
     def get_dynwk(self):

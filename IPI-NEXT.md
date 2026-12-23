@@ -6,6 +6,16 @@ work left. Update them with every change that affects results, performance or th
 
 ## Behaviour changes relative to main (numpy backend)
 
+### Open-path Eco springs (`ipi/utils/eco.py`)
+
+With `<frequencies style="eco">`, atoms selected by `<open_paths>` use a separate
+fit to the harmonic mean-square radius of gyration and end-to-end variance.
+Closed paths keep the existing ring-polymer fit. The open-chain fit runs on the
+host once per system at fixed temperature and cutoff. It uses an unconstrained
+Levenberg–Marquardt iteration in the logarithms of the gaps between modes of
+the same parity. Each step uses an augmented QR solve with LAPACK via SciPy
+when available, or NumPy otherwise.
+
 ### One thread for the forces and the systems (`ipi/utils/scheduler.py`)
 
 i-PI no longer uses threads to wait for forces or to step several systems: a cooperative scheduler built on

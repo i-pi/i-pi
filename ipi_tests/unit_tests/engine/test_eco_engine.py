@@ -11,7 +11,7 @@ import pytest
 import numpy as np
 
 from ipi.inputs.normalmodes import InputNormalModes
-from ipi.utils import nmtransform
+from ipi.utils import eco, nmtransform
 from ipi.utils.array_backend import to_numpy
 from ipi.utils.io.inputs.io_xml import xml_parse_string
 from ipi.utils.units import Constants
@@ -143,15 +143,70 @@ def test_eco_dynamics(simulation, propagator):
 
 
 def test_guard_bosons(simulation):
-    with pytest.raises(ValueError, match="bosons or open paths"):
+    with pytest.raises(ValueError, match="cannot be used with bosons"):
         with simulation(eco_xml(nm_extra="<bosons id='index'> [0] </bosons>")):
             pass
 
 
-def test_guard_open_paths(simulation):
-    with pytest.raises(ValueError, match="bosons or open paths"):
-        with simulation(eco_xml(nm_extra="<open_paths> [0] </open_paths>")):
-            pass
+@pytest.mark.parametrize("propagator", ["exact", "cayley"])
+def test_mixed_paths(simulation, propagator):
+    """Only the selected atom uses the open spectrum, including in propagation."""
+    xml = eco_xml(propagator=propagator, nm_extra="<open_paths> [1] </open_paths>")
+    with simulation(xml) as sim:
+        system = sim.syslist[0]
+        nm = system.nm
+        xmax = float(nm.nm_freqs[0] * NBEADS / nm.omegan)
+        opened = nm.omegan * eco.eco_o_eva(NBEADS, xmax)
+        closed = nm.omegan * nmtransform.eco_eva(NBEADS, xmax)
+        np.testing.assert_allclose(to_numpy(nm.o_omegak), opened)
+        np.testing.assert_allclose(to_numpy(nm.omegak), closed)
+        np.testing.assert_array_equal(to_numpy(nm.o_nm_factor), np.ones(NBEADS))
+        wk = np.repeat(np.stack([closed, opened], axis=1), 3, axis=1)
+        for _ in range(2):
+            q = to_numpy(nm.qnm)
+            mass = to_numpy(system.beads.m3)
+            np.testing.assert_allclose(
+                float(nm.vspring), 0.5 * np.sum(mass * (wk * q) ** 2)
+            )
+            force = to_numpy(nm.transform.b2nm(nm.fspring))
+            np.testing.assert_allclose(force, -mass * wk**2 * q, atol=1e-12)
+            sim.run(2, write_outputs=False)
+        assert np.isfinite(sim.properties("conserved"))
+
+
+def test_open_eco_refit(simulation, monkeypatch):
+    """Refit once per temperature or cutoff change, never per atom or MD step."""
+    calls = []
+    fit = eco.lmfit
+
+    def record(nbeads, xmax, **kwargs):
+        calls.append(xmax)
+        return fit(nbeads, xmax, **kwargs)
+
+    monkeypatch.setattr(eco, "lmfit", record)
+    with simulation(eco_xml(nm_extra="<open_paths> [0, 1] </open_paths>")) as sim:
+        system = sim.syslist[0]
+        nm = system.nm
+        sim.run(3, write_outputs=False)
+        old = to_numpy(nm.o_omegak).copy() / nm.omegan
+        assert len(calls) == 1
+        system.ensemble.temp *= 2
+        changed = to_numpy(nm.o_omegak).copy() / nm.omegan
+        assert not np.allclose(changed, old)
+        nm.nm_freqs_[:] = 2 * nm.nm_freqs
+        np.testing.assert_allclose(to_numpy(nm.o_omegak) / nm.omegan, old)
+        np.testing.assert_allclose(calls, [calls[0], calls[0] / 2, calls[0]])
+
+
+def test_closed_eco_skips_open_fit(simulation, monkeypatch):
+    """Closed-only simulations should never pay for the open-chain fit."""
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Unexpected open-chain fit")
+
+    monkeypatch.setattr(eco, "lmfit", unexpected)
+    with simulation(eco_xml()) as sim:
+        sim.run(2, write_outputs=False)
 
 
 def test_guard_nm_freqs(simulation):

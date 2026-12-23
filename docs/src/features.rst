@@ -135,11 +135,27 @@ remain valid. Activated by setting
 ``<frequencies style='eco'> [ omega_max ] </frequencies>`` within the
 ``<normal_modes>`` block.
 
+For nuclear momentum distributions, add ``<open_paths> [ 0 ] </open_paths>``
+in the same block to open the path of atom 0. The selected atoms use a
+separate set of frequencies fitted jointly to the harmonic mean-square
+radius of gyration and end-to-end variance. The remaining atoms retain
+the closed-path fit at the same cutoff. Both fits use physical bead masses.
+
+To reconstruct the momentum distribution, use the Eco endpoint kernel
+for the chosen bead count and cutoff. Its variance in units of
+:math:`\beta\hbar^2/m` is given by
+``ipi.utils.eco.eco_o_kernel(P, xmax)``, where
+:math:`x_{\max}=\beta\hbar\omega_{\max}`. See
+``examples/features/open_paths/eco_harmonic`` for a complete input.
+
 | **Main contributors:** Michele Ceriotti
 | **Theory:**
 | Z. Zeng and D. E. Manolopoulos, *“Economised path integrals”*,
   arXiv:2607.06414 (2026)
 | URL: `arxiv.org/abs/2607.06414 <https://arxiv.org/abs/2607.06414>`__
+| H. Zheng, D. E. Manolopoulos and M. Ceriotti, *“Economised open path
+  integrals for nuclear momentum distributions”*, arXiv:2612.37703 (2026)
+| URL: `arxiv.org/abs/2612.37703 <https://arxiv.org/abs/2612.37703>`__
 
 Fast-Forward Langevin Thermostat
 --------------------------------
