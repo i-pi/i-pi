@@ -75,8 +75,6 @@ class NormalModes:
        omegak: The normal mode frequencies for the free ring polymer.
           Trotter values, or economised ("eco") values fitted to reproduce
           harmonic radii of gyration. Depends on omegan, mode and nm_freqs.
-       o_omegak: Corresponding frequencies for open paths. The Eco fit also
-          reproduces the harmonic end-to-end variance.
        prop_pq: An array holding the exact normal mode propagator for the
           free ring polymer, using mass scaled coordinates.
           See J. Chem. Phys. 133, 124101 (2010). Depends on the bead masses
@@ -497,8 +495,6 @@ class NormalModes:
             from ipi.utils.eco import eco_o_eva
 
             xmax = self.nm_freqs[0] * self.nbeads / self.omegan
-            # Refit from Matsubara on a temperature or cutoff change. Fitted
-            # plateaus can have zero gaps at machine precision.
             return xp.asarray(self.omegan * eco_o_eva(self.nbeads, xmax))
         return xp.asarray(self.omegan * nmtransform.o_nm_eva(self.nbeads))
 

@@ -39,11 +39,8 @@ optimized to reproduce the exact radii of gyration of harmonic oscillators up to
 frequency, accelerating convergence with the number of beads
 [Zeng and Manolopoulos, "Economised path integrals", arXiv:2607.06414]. The bead
 masses are the physical ones, and the standard (Trotter) estimators for observables
-remain valid for closed paths. For atoms selected by open_paths, a separate
-open-chain fit reproduces both the mean-square radius of gyration and the
-end-to-end variance [Zheng, Manolopoulos and Ceriotti, arXiv:2612.37703].
-Combinations that assume Trotter springs raise an error: bosons,
-Suzuki-Chin dynamics, the planetary model, instantons, nm_gle thermostats,
+remain valid for closed paths. Combinations that assume Trotter springs raise an
+error: bosons, Suzuki-Chin dynamics, the planetary model, instantons, nm_gle thermostats,
 and the isotope-fractionation and Suzuki-Chin estimators.
 """,
             "options": ["pa-cmd", "wmax-cmd", "manual", "rpmd", "eco"],
