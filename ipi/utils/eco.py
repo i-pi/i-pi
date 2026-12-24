@@ -7,23 +7,17 @@ import numpy as np
 
 from ipi.utils.messages import info, verbosity
 
-try:
-    from scipy.linalg.lapack import dgels
-except ImportError:
-    dgels = None
-
 __all__ = ["eco_o_eva", "eco_o_kernel"]
 
 
 def eco_o_kernel(nbeads, xmax):
-    """Variance of the endpoint kernel, in units of beta*hbar**2/mass."""
-    if (
-        not isinstance(nbeads, (int, np.integer))
-        or nbeads < 1
-        or not np.isfinite(xmax)
-        or xmax <= 0
-    ):
-        raise ValueError("Eco requires a positive bead count and finite positive xmax.")
+    """Variance of the endpoint kernel, in units of beta*hbar**2/mass.
+
+    The frequencies are fitted together with this kernel, which must replace
+    the Trotter one (1/nbeads) when smearing the end-to-end distribution.
+    """
+    if xmax <= 0:
+        raise ValueError("Eco path integrals require a positive maximum frequency.")
     return 2 * np.tanh(xmax / (2 * nbeads)) / xmax
 
 
@@ -72,14 +66,9 @@ def _lm_step(j, r, scale, damping):
     cols = j.shape[1]
     a = np.vstack((j, np.diag(np.sqrt(damping) * scale)))
     b = np.concatenate((-r, np.zeros(cols)))
-    if dgels is None:
-        # NumPy-only installations can apply Q.T to b in the same factorisation.
-        upper = np.linalg.qr(np.column_stack((a, b)), mode="r")
-        return np.linalg.solve(upper[:cols, :cols], upper[:cols, cols])
-    _, solution, status = dgels(a, b, overwrite_a=True, overwrite_b=True)
-    if status:
-        raise np.linalg.LinAlgError(f"Open-path Eco DGELS failed with info={status}")
-    return solution[:cols]
+    # Factorising [a, b] together applies Q.T to b.
+    upper = np.linalg.qr(np.column_stack((a, b)), mode="r")
+    return np.linalg.solve(upper[:cols, :cols], upper[:cols, cols])
 
 
 def _lmfit(u, x, fr, fs, fc, weights):
@@ -148,8 +137,16 @@ def eco_o_eva(nbeads, xmax):
     y, r = _lmfit(np.log(gaps), x, fr, fs, fc, weights)
     info(
         " @nmtransform: Open-path Eco fit for nbeads=%d, xmax=%g: "
-        "rms fractional errors in R^2 = %g and S^2 = %g"
-        % (nbeads, xmax, np.sqrt(np.mean(r[:m] ** 2)), np.sqrt(np.mean(r[m:] ** 2))),
+        "rms fractional errors in R^2 = %g and S^2 = %g. "
+        "Endpoint kernel variance = %g beta*hbar^2/m (Trotter: %g)"
+        % (
+            nbeads,
+            xmax,
+            np.sqrt(np.mean(r[:m] ** 2)),
+            np.sqrt(np.mean(r[m:] ** 2)),
+            fc,
+            1 / nbeads,
+        ),
         verbosity.low,
     )
     return np.concatenate(([0.0], y / nbeads))
