@@ -14,7 +14,11 @@ input_xml = simulation_xml(
     forcefield=forcefield_xml(
         name="harmonic", mode="direct", pes="harmonic", parameters="{k1:1e-3}"
     ),
-    motion=motion_nvt_xml(timestep=0.5 * ase.units.fs),
+    # the default thermostat samples efficiently a broad range of frequencies
+    # around that of the motion with a period of `target_timescale`
+    motion=motion_nvt_xml(
+        timestep=0.5 * ase.units.fs, target_timescale=100 * ase.units.fs
+    ),
     temperature=400,
     prefix="script",
 )
