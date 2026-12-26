@@ -207,6 +207,7 @@ def motion_nvt_xml(
     tau=None,
     fixcom=None,
     fixatoms=None,
+    target_timescale=None,
 ):
     """
     A helper function to generate an XML string for a MD simulation input.
@@ -214,30 +215,56 @@ def motion_nvt_xml(
     param timestep: float The time step, in ASE units
     param thermostat: Optional(str) Either a full XML-formatted
         <thermostat> block, or the name of a thermostat mode that only
-        needs a relaxation time (e.g. 'svr', 'langevin', 'pile_l', 'pile_g').
-        Defaults to 'pile_g' if path_integrals is True, 'svr' otherwise.
+        needs a time scale (e.g. 'smart', 'svr', 'langevin', 'pile_l',
+        'pile_g'). Defaults to 'pile_g' if path_integrals is True, and
+        otherwise to 'smart', a generalized Langevin equation that samples
+        efficiently a broad range of frequencies.
     param path_integrals: Optional(bool), default False. Selects the
         default thermostat for path integral simulations
-    param tau: Optional(float) The thermostat relaxation time, in ASE units.
-        Defaults to 10*timestep for the global 'svr' and 'pile_g'
-        thermostats, and to 1000*timestep otherwise, to avoid overdamping
-        the dynamics with local thermostats. Ignored if thermostat is an
-        XML block.
+    param tau: Optional(float) The relaxation time of a white-noise or
+        global thermostat, in ASE units. Defaults to 10*timestep for the
+        global 'svr' and 'pile_g' thermostats, which can be aggressive. For
+        the local ones it defaults to the value that samples best the
+        motion with period target_timescale, or to 1000*timestep, that does
+        not overdamp the dynamics, if that is not given. Ignored for
+        'smart' and if thermostat is an XML block.
     param fixcom: Optional(bool) Whether the centre of mass is kept fixed.
         If not specified, the i-PI default (True) is used.
     param fixatoms: Optional(list(int)) Indices of atoms that are held fixed
+    param target_timescale: Optional(float) The period of the slowest motion
+        that should be sampled efficiently, in ASE units. It is the time
+        scale of the 'smart' thermostat (10 ps if not given), and sets the
+        default tau of the local white-noise thermostats.
     """
 
     if thermostat is None:
-        thermostat = "pile_g" if path_integrals else "svr"
-    if tau is None:
-        # global thermostats can be aggressive, local ones would overdamp
-        tau = (10 if thermostat in ["svr", "pile_g"] else 1000) * timestep
+        thermostat = "pile_g" if path_integrals else "smart"
 
     # sets up thermostat
     if thermostat.lstrip().startswith("<"):
         xml_thermostat = thermostat
+    elif thermostat == "smart":
+        if target_timescale is None:
+            timescale = "<target_timescale units='picosecond'> 10 </target_timescale>"
+        else:
+            timescale = (
+                f"<target_timescale units='ase'> {target_timescale} </target_timescale>"
+            )
+        xml_thermostat = f"""
+<thermostat mode='smart'>
+    {timescale}
+    <n_gle> 8 </n_gle>
+</thermostat>
+"""
     else:
+        if tau is None:
+            if thermostat in ["svr", "pile_g"]:
+                tau = 10 * timestep
+            elif target_timescale is not None:
+                # the friction of the smart thermostat without additional momenta
+                tau = target_timescale / (2 * np.pi)
+            else:
+                tau = 1000 * timestep
         xml_thermostat = f"""
 <thermostat mode='{thermostat}'>
     <tau units='ase'> {tau} </tau>

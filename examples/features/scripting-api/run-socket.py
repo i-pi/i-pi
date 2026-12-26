@@ -15,7 +15,9 @@ data = ase.io.read("water-64.xyz")
 input_xml = simulation_xml(
     structures=data,
     forcefield=forcefield_xml(name="harmonic", mode="unix", address="scripting"),
-    motion=motion_nvt_xml(timestep=0.5 * ase.units.fs, fixcom=True),
+    motion=motion_nvt_xml(
+        timestep=0.5 * ase.units.fs, target_timescale=100 * ase.units.fs, fixcom=True
+    ),
     temperature=400,
     prefix="socket",
 )

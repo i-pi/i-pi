@@ -96,13 +96,33 @@ def test_forcefield_xml_rejects_unknown_mode():
         forcefield_xml(name="s", mode="bogus")
 
 
-def test_motion_nvt_xml_defaults_to_svr():
+def test_motion_nvt_xml_defaults_to_smart():
     xml = motion_nvt_xml(timestep=0.5)
     assert 'mode="dynamics"' in xml
     assert 'mode="nvt"' in xml
-    assert "mode='svr'" in xml
+    assert "mode='smart'" in xml
+    assert "<target_timescale units='picosecond'> 10 </target_timescale>" in xml
+    assert "<n_gle> 8 </n_gle>" in xml
     assert "0.5" in xml  # timestep
     _parse(xml)
+
+
+def test_motion_nvt_xml_target_timescale():
+    # the time scale of the smart thermostat
+    xml = motion_nvt_xml(timestep=0.5, target_timescale=200.0)
+    assert "<target_timescale units='ase'> 200.0 </target_timescale>" in xml
+    _parse(xml)
+    # a local white-noise thermostat gets the friction 2 pi/target_timescale
+    xml = motion_nvt_xml(timestep=0.5, thermostat="langevin", target_timescale=200.0)
+    assert f"<tau units='ase'> {200.0 / (2 * np.pi)} </tau>" in xml
+    _parse(xml)
+    # a global thermostat stays fast, and an explicit tau has precedence
+    xml = motion_nvt_xml(timestep=0.5, thermostat="svr", target_timescale=200.0)
+    assert "<tau units='ase'> 5.0 </tau>" in xml
+    xml = motion_nvt_xml(
+        timestep=0.5, thermostat="langevin", target_timescale=200.0, tau=7
+    )
+    assert "<tau units='ase'> 7 </tau>" in xml
 
 
 def test_motion_nvt_xml_path_integrals_uses_pile_g():
