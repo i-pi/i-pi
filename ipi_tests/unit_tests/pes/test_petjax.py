@@ -202,6 +202,21 @@ def test_forces_and_virial_are_derivatives_of_the_energy(checkpoint, tmp_path):
         assert virial[a, b] == pytest.approx(-expected, rel=1e-4, abs=1e-8)
 
 
+@pytest.mark.parametrize("neighbors", ["vesin", "jax"])
+def test_matmul_precision(neighbors, checkpoint, tmp_path):
+    """Matrix products are exact by default, as energy conservation needs"""
+
+    xyz = template(tmp_path, "molecule")
+    cell, positions = ipi_inputs(STRUCTURES["molecule"])
+    for options, precision in [
+        (dict(matmul_precision="high"), "high"),
+        ({}, "highest"),
+    ]:
+        driver = PETJAX_driver(xyz, checkpoint, neighbors=neighbors, **options)
+        driver.compute(cell, positions)
+        assert jax.config.jax_default_matmul_precision == precision
+
+
 def test_exceeded_capacity_stops_the_evaluation(checkpoint, tmp_path):
     """Neighbor lists computed in JAX that cannot hold all the pairs within
     the cutoff stop the evaluation with an error"""

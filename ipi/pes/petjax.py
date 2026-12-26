@@ -61,6 +61,10 @@ class PETJAX_driver(Dummy_driver):
             largest number of pairs of an atom of the template
         :param extra_neighbors: int, neighbors per atom selected by the model
             beyond those of the template, for `neighbors="jax"`
+        :param matmul_precision: string, the precision of the matrix
+            products of JAX: "highest" (default), or "high", which is
+            faster on recent NVIDIA GPUs (TensorFloat-32 products) but makes
+            the forces too noisy to conserve energy
     """
 
     def __init__(
@@ -73,6 +77,7 @@ class PETJAX_driver(Dummy_driver):
         skin=0.5,
         pair_margin=1.25,
         extra_neighbors=8,
+        matmul_precision="highest",
         *args,
         **kwargs,
     ):
@@ -82,6 +87,7 @@ class PETJAX_driver(Dummy_driver):
         self.checkpoint = checkpoint
         self.dtype = dtype
         self.non_conservative = non_conservative
+        self.matmul_precision = matmul_precision
         self.neighbors = neighbors
         self.skin = skin
         self.pair_margin = pair_margin
@@ -123,6 +129,7 @@ class PETJAX_driver(Dummy_driver):
                 params,
                 metadata,
                 default_dtype=self.dtype,
+                matmul_precision=self.matmul_precision,
                 stress=bool(self.pbc.any()),
                 skin=self.skin,
             )
@@ -152,10 +159,9 @@ class PETJAX_driver(Dummy_driver):
         self.backend_arrays = True
         self.traceable = True
 
-        # the arrays of i-PI are float64, also for a float32 model; the other
-        # global settings are those of the ASE calculator of pet-jax
+        # the arrays of i-PI are float64, also for a float32 model
         jax.config.update("jax_enable_x64", True)
-        jax.config.update("jax_default_matmul_precision", "high")
+        jax.config.update("jax_default_matmul_precision", self.matmul_precision)
         self._dtype = jnp.float64 if self.dtype == "float64" else jnp.float32
 
         self._params = cast_floats(params, self._dtype)

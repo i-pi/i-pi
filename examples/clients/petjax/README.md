@@ -80,4 +80,6 @@ i-PI; the model still runs in single precision, unless `dtype:float64` is set.
 The other parameters of the driver are listed in its documentation
 (`ipi/pes/petjax.py`): `non_conservative:True` uses the forces and stress
 predicted directly by the model, which are faster but not conservative, and
-`dtype:float64` runs the model in double precision.
+`dtype:float64` runs the model in double precision. `matmul_precision:high`
+lets JAX use TensorFloat-32 matrix products on recent NVIDIA GPUs: this is
+faster than the default (`highest`), but the energy is then not conserved.
