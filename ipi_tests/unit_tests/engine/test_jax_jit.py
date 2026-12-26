@@ -56,6 +56,7 @@ def assert_same_state(a, b):
         ("pimd_pile_g", DUMMY),
         ("pimd_open", DUMMY),
         ("nvt_gle", DUMMY),
+        ("nvt_smart", NO_FORCES),
         ("pimd_nm_gle", DUMMY),
         ("pimd_nm_gle_g", DUMMY),
         ("npt_gle_barostat", NO_FORCES),

@@ -238,6 +238,16 @@ fluctuations. Parameters for the different modes of operation can be
 obtained from the `GLE4MD
 website <http://gle4md.org/index.html?page=matrix>`__.
 
+For canonical sampling, ``<thermostat mode='smart'>`` selects a
+pre-defined friction matrix from two parameters. ``target_timescale``
+is the period of the motion that is sampled most efficiently, and the
+efficiency for the other modes decreases only with the square root of
+the ratio of the frequencies, over a range that grows with the number
+``n_gle`` of additional momenta (from 0.65 decades on either side of the
+target frequency without additional momenta, to 2.5 decades with 4 and
+7.6 with 9). The time step should be much shorter than
+``target_timescale``, particularly for the largest matrices.
+
 | **Main contributors:** Michele Ceriotti
 | **Implementation:**
 | M. Ceriotti, G. Bussi, M. Parrinello, *“M. Colored-Noise Thermostats à

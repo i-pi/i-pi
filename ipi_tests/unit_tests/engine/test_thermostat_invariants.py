@@ -14,6 +14,7 @@ from ipi.engine.thermostats import (
     _svr_step,
 )
 from ipi.utils.prng import Random
+from ipi.utils.smartgle import SMART_GLE_MAX_N, smart_gle_A
 
 
 def kinetic(atoms):
@@ -22,7 +23,7 @@ def kinetic(atoms):
 
 
 @pytest.mark.parametrize(
-    "kind", ["langevin", "svr", "gle", "soft", "hard", "rescale", "none"]
+    "kind", ["langevin", "svr", "gle", "smart", "soft", "hard", "rescale", "none"]
 )
 def test_thermostat_accounts_for_exchanged_kinetic_energy(kind):
     """For an isolated thermostat step, kinetic energy plus bath energy is conserved."""
@@ -36,6 +37,8 @@ def test_thermostat_accounts_for_exchanged_kinetic_energy(kind):
         thermostat = ThermoSVR(tau=0.5, **options)
     elif kind == "gle":
         thermostat = ThermoGLE(A=np.array([[2.0, -0.2], [0.2, 1.0]]), **options)
+    elif kind == "smart":
+        thermostat = ThermoGLE(A=smart_gle_A(2.0, SMART_GLE_MAX_N), **options)
     else:
         thermostat = ThermoFFL(tau=0.5, flip=kind, **options)
     thermostat.bind(atoms=atoms, prng=Random(seed=19), fixdof=0)
