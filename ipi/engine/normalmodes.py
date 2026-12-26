@@ -17,6 +17,7 @@ import numpy as np
 from ipi.utils.depend import *
 from ipi.utils import units
 from ipi.utils import nmtransform
+from ipi.utils.eco import eco_o_eva
 from ipi.utils.array_backend import xp, xp_setitem, to_numpy
 from ipi.utils.jit import compiled
 from ipi.utils.messages import verbosity, warning, info
@@ -192,10 +193,10 @@ class NormalModes:
         # indices of the coordinates of the atoms with open paths
         self.open_paths_coords = nmtransform.open_columns(self.open_paths)
 
-        # eco springs are only defined for closed, distinguishable paths
+        # eco springs are only defined for distinguishable particles
         if self.mode == "eco":
-            if len(self.bosons) > 0 or len(self.open_paths) > 0:
-                raise ValueError("ECO mode cannot be used with bosons or open paths.")
+            if len(self.bosons) > 0:
+                raise ValueError("ECO mode cannot be used with bosons.")
             if len(self.nm_freqs) != 1:
                 raise ValueError(
                     "ECO mode requires one frequency, the maximum physical frequency to be reproduced."
@@ -286,7 +287,7 @@ class NormalModes:
             name="o_omegak",
             value=np.zeros(self.beads.nbeads, float),
             func=self.get_o_omegak,
-            dependencies=[self.omegan_],
+            dependencies=[self.omegan_, self.nm_freqs_, self.mode_],
         )
 
         # sets up "dynamical" masses -- mass-scalings to give the correct RPMD/CMD dynamics.
@@ -484,13 +485,19 @@ class NormalModes:
         return xp.asarray(self.omegan * nmtransform.nm_eva(self.nbeads))
 
     def get_o_omegak(self):
-        """Gets the normal mode frequencies for a open path.
+        """Gets the normal mode frequencies for an open path.
 
         Returns:
            A list of the normal mode frequencies for the free polymer.
            The first element is the centroid frequency (0.0).
+           For mode="eco", returns the economised open-chain frequencies,
+           fitted to the radii of gyration and end-to-end variances of
+           harmonic oscillators with frequencies up to nm_freqs[0].
         """
 
+        if self.mode == "eco" and len(self.open_paths) > 0:
+            xmax = self.nm_freqs[0] * self.nbeads / self.omegan
+            return xp.asarray(self.omegan * eco_o_eva(self.nbeads, xmax))
         return xp.asarray(self.omegan * nmtransform.o_nm_eva(self.nbeads))
 
     def get_dynwk(self):

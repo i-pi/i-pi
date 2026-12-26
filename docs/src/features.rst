@@ -133,13 +133,22 @@ standard Trotter calculation for comparable accuracy), while the bead
 masses remain the physical ones and the standard Trotter estimators
 remain valid. Activated by setting
 ``<frequencies style='eco'> [ omega_max ] </frequencies>`` within the
-``<normal_modes>`` block.
+``<normal_modes>`` block. Atoms listed in ``<open_paths>`` use economised
+open-chain frequencies, fitted to the radii of gyration and the
+end-to-end variances of harmonic oscillators. The fit is repeated when
+the temperature changes, and takes a few seconds for 64 beads.
+The end-to-end distribution must be smeared with the economised endpoint
+kernel that is printed when the frequencies are fitted, rather than the
+Trotter one (``-wmax`` option of ``tools/py/get_np_rad.py``).
 
-| **Main contributors:** Michele Ceriotti
+| **Main contributors:** Michele Ceriotti, Hengtai Zheng
 | **Theory:**
 | Z. Zeng and D. E. Manolopoulos, *“Economised path integrals”*,
   arXiv:2607.06414 (2026)
 | URL: `arxiv.org/abs/2607.06414 <https://arxiv.org/abs/2607.06414>`__
+| H. Zheng, D. E. Manolopoulos, M. Ceriotti, *“Economised open path
+  integrals for nuclear momentum distributions”*, arXiv:2612.37703 (2026)
+| URL: `arxiv.org/abs/2612.37703 <https://arxiv.org/abs/2612.37703>`__
 
 Fast-Forward Langevin Thermostat
 --------------------------------
@@ -363,7 +372,8 @@ Open Path Integrals
 
 Open path integrals and momentum distribution estimators for the
 computation of the particle momentum distribution including quantum
-fluctuations of nuclei.
+fluctuations of nuclei. Can be combined with economised springs
+(see "Economised Path Integrals") to reduce the number of beads.
 
 | **Main contributors:** Kapil, Cuzzocrea, Ceriotti
 | **Implementation and Theory:**
