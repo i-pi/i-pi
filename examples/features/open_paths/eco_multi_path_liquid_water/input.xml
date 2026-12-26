@@ -1,6 +1,6 @@
 <simulation verbosity='medium'>
   <output prefix='simulation'>
-    <properties stride='4' filename='out'>  [ step, time{picosecond}, conserved, temperature{kelvin}, kinetic_cv, potential ] </properties>
+    <properties stride='4' filename='out'>  [ step, time{picosecond}, conserved, temperature{kelvin}, potential ] </properties>
     <properties stride='4' filename='002.q'>  [ atom_x_path(002) ] </properties>
     <properties stride='4' filename='002.f'>  [ atom_f_path(002) ] </properties>
     <trajectory stride='20' filename='posA' format='xyz' bead='0'> positions </trajectory>

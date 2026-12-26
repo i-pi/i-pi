@@ -246,7 +246,11 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der, wma
     prefix = prefix + "_"
 
     # Reads the file containing the position of all the beads of the ring polymer.
-    qpath = np.loadtxt(qpath_file, skiprows=int(skip))
+    qpath = np.loadtxt(qpath_file, skiprows=int(skip), ndmin=2)
+    if P < 1 or qpath.shape[1] != 3 * P:
+        raise ValueError(f"-P {P} requires {3 * P} columns, got {qpath.shape[1]}.")
+    if not np.isfinite(wmax) or wmax < 0:
+        raise ValueError("-wmax must be zero (Trotter) or positive (Eco).")
 
     # endpoint-kernel variance sigma^2 = u/(m*T) per Cartesian component:
     # u = 1/P for the Trotter factorization, economised (fitted together with
@@ -260,11 +264,16 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der, wma
         u_kern = eco.eco_o_kernel(P, xmax)
     else:
         u_kern = 1.0 / P
-    is2half = 0.5 * m * T / u_kern
+    sigma = np.sqrt(u_kern / (m * T))
+    is2half = 0.5 / sigma**2
 
     # Reads the file containing the force acting on all the beads of the ring polymer if the flag for calculating the derivative is True.
     if der is True:
-        fpath = np.loadtxt(fpath_file, skiprows=int(skip))
+        if P < 2:
+            raise ValueError("The derivative estimator requires at least two beads.")
+        fpath = np.loadtxt(fpath_file, skiprows=int(skip), ndmin=2)
+        if fpath.shape != qpath.shape:
+            raise ValueError("Force and position files must have the same shape.")
         # Defines parameters of the derivative histogram.
         beta_P = 1.0 / (P * T)
         mw_P2 = m * (P * T) ** 2
@@ -286,12 +295,14 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der, wma
             )
             der_params = [is2half, coeffs, beta_P, mw_P2]
 
-    # Defines the extremum of the grid if not specified.
+    # Include the Gaussian tail even when the endpoints are close together.
     if s <= 0:
-        s = np.sqrt(np.max(np.sum((qpath[:, :3] - qpath[:, -3:]) ** 2, axis=1))) * 6.0
-    # Defines the number of grid points if not specified.
+        dmax = np.linalg.norm(qpath[:, :3] - qpath[:, -3:], axis=1).max()
+        s = max(6 * dmax, dmax + 7 * sigma)
     if ns <= 0:
-        ns = int(s * np.sqrt(T * P * m)) * 6 + 1
+        ns = max(1, int(s / sigma)) * 6 + 1
+    elif ns < 2:
+        raise ValueError("The radial grid requires at least two points.")
 
     # Defines the grids.
     r = np.linspace(0, s, ns)
@@ -307,11 +318,9 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der, wma
         dh_by_dr_list = []
 
     # Calculates the number of chunks for block averaging.
-    n_blocks = int(len(qpath) / bsize)
-
-    if n_blocks == 0:
-        print("# ERROR: Not enough data to build a block")
-        exit()
+    if not 0 < bsize <= len(qpath):
+        raise ValueError(f"-bsize must be between 1 and {len(qpath)} frames.")
+    n_blocks = len(qpath) // bsize
 
     for x in range(n_blocks):
         if der is False:
@@ -343,10 +352,9 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der, wma
             dh_by_dr_block = dhist_by_dr(qpath_block, fpath_block, r, r2_dK, der_params)
             dh_by_dr_list.append(dh_by_dr_block)
 
-            # Calculates radial distribution of histogram of the end-to-end distance ny integrating the derivative.
-            h_block = np.cumsum(
-                dhist_by_dr(qpath_block, fpath_block, r, r2_dK, der_params)
-            )
+            # Integrate the derivative with the trapezoidal rule.
+            h_block = np.zeros_like(r)
+            h_block[1:] = 0.5 * dr * np.cumsum(dh_by_dr_block[:-1] + dh_by_dr_block[1:])
             # Applies the boundary condition.
             h_block = h_block - h_block[-1]
             r2_4pi_h_block = 4.0 * np.pi * r**2 * h_block
@@ -438,7 +446,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "-ns",
-        type=float,
+        type=int,
         default=0,
         help="Specify the number of point to use for the histogram",
     )

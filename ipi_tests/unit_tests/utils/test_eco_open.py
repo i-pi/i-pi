@@ -8,6 +8,8 @@ import pytest
 
 from ipi.utils import eco
 from ipi.utils.nmtransform import o_nm_eva
+from ipi.utils.units import unit_to_internal
+from tools.py.get_np_rad import get_np
 
 
 def harmonic_grid(nbeads, xmax):
@@ -74,3 +76,26 @@ def test_open_inputs():
     np.testing.assert_array_equal(eco.eco_o_eva(1, 10.0), np.zeros(1))
     with pytest.raises(ValueError):
         eco.eco_o_eva(8, -1.0)
+
+
+@pytest.mark.parametrize("der", [False, True])
+def test_radial_moments(tmp_path, monkeypatch, der):
+    """Both estimators should recover the finite-P harmonic second moments."""
+    monkeypatch.chdir(tmp_path)
+    t = unit_to_internal("temperature", "kelvin", 100)
+    m = unit_to_internal("mass", "dalton", 1.008)
+    w = unit_to_internal("frequency", "inversecm", 6000)
+    # For two beads, the separation is sqrt(2) times the only internal mode.
+    w1 = 2 * t * eco.eco_o_eva(2, w / t)[1]
+    var = 4 * t / (m * (w**2 + w1**2))
+    d = np.random.default_rng(42).normal(size=(256, 3)) * np.sqrt(var)
+    q = np.hstack((-d / 2, d / 2))
+    np.savetxt("q", q)
+    np.savetxt("f", -m * w**2 * q)
+    get_np("q", "f", "out", len(q), 2, 1.008, 100, 0, 0, 0, der, wmax=6000)
+
+    var += 2 * np.tanh(w / (4 * t)) / (m * w)
+    r, h, _ = np.loadtxt("out_4pi_r2_h.data").T
+    p, n, _ = np.loadtxt("out_4pi_p2_np.data").T
+    np.testing.assert_allclose(r**2 @ h * r[1], 3 * var, rtol=0.01)
+    np.testing.assert_allclose(p**2 @ n * p[1], 3 / var, rtol=0.002)
