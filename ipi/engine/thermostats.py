@@ -10,6 +10,8 @@ run PI+GLE dynamics, reducing the number of path integral beads required.
 # See the "licenses" directory for full license information.
 
 
+import math
+
 import numpy as np
 
 from ipi.utils.array_backend import xp, xp_size, to_numpy
@@ -635,7 +637,10 @@ class ThermoGLE(Thermostat):
     def get_T(self):
         """Calculates the matrix for the overall drift of the velocities."""
 
-        return matrix_exp(-self.dt * self.A)
+        M = -self.dt * self.A
+        # a matrix with a large norm is halved until the Taylor series converges
+        norm = float(xp.max(xp.sum(xp.abs(M), axis=-1)))
+        return matrix_exp(M, nsquare=max(10, math.ceil(math.log2(max(norm, 1.0)))))
 
     def get_S(self):
         """Calculates the matrix for the coloured noise (a stack of matrices for

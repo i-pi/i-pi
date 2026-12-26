@@ -104,6 +104,9 @@ NM_GLE = f"<thermostat mode='nm_gle'>{NM_GLE_A}</thermostat>"
 NM_GLE_G = f"""<thermostat mode='nm_gle_g'>{NM_GLE_A}<C shape='(4,2,2)' units='kelvin'>
   [ 300, 0, 0, 300, 400, 0, 0, 400, 500, 0, 0, 500, 600, 0, 0, 600 ]</C>
   <tau units='femtosecond'>100</tau></thermostat>"""
+# the widest matrix of the library, stiff for the time step of the tests
+SMART = """<thermostat mode='smart'><target_timescale units='femtosecond'>20
+  </target_timescale><n_gle>9</n_gle></thermostat>"""
 FFL = "<thermostat mode='ffl'><tau units='femtosecond'>100</tau></thermostat>"
 CL = """<thermostat mode='cl'><tau units='femtosecond'>100</tau>
   <intau units='femtosecond'>200</intau></thermostat>"""
@@ -135,6 +138,7 @@ CASES = {
     "nvt_langevin": (1, "nvt", LANGEVIN, ""),
     "nvt_svr": (1, "nvt", SVR, ""),
     "nvt_gle": (1, "nvt", GLE, ""),
+    "nvt_smart": (1, "nvt", SMART, ""),
     "nvt_ffl": (1, "nvt", FFL, ""),
     "nvt_cl": (1, "nvt", CL, ""),
     "nvt_multi": (1, "nvt", MULTI, ""),

@@ -6,6 +6,9 @@ The ice examples get the forces from LAMMPS (`in.lmp`), as the built-in q-TIP4P/
 
 `nvt_ensemble_liquid_water`: liquid water with a global (SVR) thermostat
 
+`smart_thermostat_liquid_water`: liquid water with the `smart` thermostat, a generalized Langevin equation with a
+pre-defined friction matrix that only needs the time scale of the motion to be sampled most efficiently
+
 `NPT_ensemble_SCR`: the stochastic cell-rescaling barostat for a harmonic model, which runs without an external code
 
 `NPT_ensemble_SCR_water`: liquid water at constant pressure with the stochastic cell-rescaling barostat
