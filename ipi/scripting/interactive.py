@@ -41,6 +41,10 @@ class InteractiveSimulation(Simulation):
          - 'dimension': Optional(str), the dimension of the property
             (default 'undefined', could be 'length', 'energy', etc.)
          - 'help': Optional(str), a help string describing the property
+    :param step_callback: Optional(callable) A function that is called with the
+       simulation object as its only argument before the first step of a new
+       simulation, and after each step (and its outputs), e.g. to accumulate
+       averages or correlation functions while the simulation runs.
     :param backend: Optional(str) The library used to store and process arrays,
        "numpy", "torch" or "jax". If not given, the one selected with
        `ipi.utils.array_backend.set_backend` is used (numpy by default).
@@ -57,6 +61,7 @@ class InteractiveSimulation(Simulation):
         self,
         xml_input,
         custom_properties=None,
+        step_callback=None,
         backend=None,
         device=None,
         jit=False,
@@ -75,6 +80,7 @@ class InteractiveSimulation(Simulation):
             xml_input, post_init_hook=self._add_custom_properties
         )
         self.__dict__.update(sim.__dict__)
+        self.step_callback = step_callback
 
     def _add_custom_properties(self, simulation):
         # ensures that restarts for a finished simulation can be used

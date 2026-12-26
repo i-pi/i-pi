@@ -19,3 +19,10 @@ configurations and compute the properties interactively.
 ALL input and output properties here are taken to use ASE units, since
 it is expected that this API will be most useful to users who are
 familiar with an ASE workflow.
+
+`run-vvac.py` shows how to analyse a simulation while it runs: a function
+passed as `step_callback` is called with the simulation object before the
+first step and after each step, and is used to accumulate the velocity
+autocorrelation function (with two different strides) without storing the
+trajectory. It also shows how to chain two simulations, an equilibration and
+a production run.

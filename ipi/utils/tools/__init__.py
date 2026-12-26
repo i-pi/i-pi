@@ -1,4 +1,4 @@
-from .acf_xyz import compute_acf_xyz
+from .acf_xyz import compute_acf_xyz, AutocorrelationAccumulator
 from .depend_graph import DependGraph
 from .gle import gle_frequency_kernel, isra_deconvolute, get_gle_matrices
 from .instanton_interpolation import interpolate_instanton
@@ -6,6 +6,7 @@ from .instanton_postproc import instanton_compute
 
 __all__ = [
     "compute_acf_xyz",
+    "AutocorrelationAccumulator",
     "DependGraph",
     "gle_frequency_kernel",
     "isra_deconvolute",

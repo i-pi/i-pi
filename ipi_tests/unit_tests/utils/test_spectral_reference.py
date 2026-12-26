@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from ipi.utils.tools.gle import Aqp, Dqp, Cqp, gle_frequency_kernel, isra_deconvolute
-from ipi.utils.tools.acf_xyz import compute_acf_xyz
+from ipi.utils.tools.acf_xyz import compute_acf_xyz, AutocorrelationAccumulator
 
 
 @pytest.mark.parametrize("frequency", [1.0, 0.2, 3.0])
@@ -56,7 +56,7 @@ def test_deconvolution_recovers_identity_spectrum():
     ],
 )
 @pytest.mark.parametrize("derivative", [False, True])
-def test_xyz_correlation_matches_direct_circular_sum(tmp_path, window, derivative):
+def test_xyz_correlation_matches_direct_sum(tmp_path, window, derivative):
     data = np.column_stack(
         [
             np.sin(np.arange(16) * 2 * np.pi / 16),
@@ -81,7 +81,10 @@ def test_xyz_correlation_matches_direct_circular_sum(tmp_path, window, derivativ
         data = np.gradient(data, axis=0) / 0.5
     expected = (
         np.array(
-            [np.mean(np.sum(data * np.roll(data, k, axis=0), axis=1)) for k in range(5)]
+            [
+                np.mean(np.sum(data[: len(data) - k] * data[k:], axis=1))
+                for k in range(5)
+            ]
         )
         * 0.5
         / (2 * np.pi)
@@ -91,3 +94,25 @@ def test_xyz_correlation_matches_direct_circular_sum(tmp_path, window, derivativ
     np.testing.assert_allclose(err, 0, atol=1e-14)
     np.testing.assert_allclose(specerr, 0, atol=1e-14)
     assert spectrum.shape == omega.shape
+
+
+@pytest.mark.parametrize("stride", [1, 3])
+@pytest.mark.parametrize("block_length", [16, 17])
+def test_accumulated_correlation_matches_direct_sum(stride, block_length):
+    data = np.random.default_rng(0).normal(size=(2 * block_length * stride, 5, 3))
+    accumulator = AutocorrelationAccumulator(
+        4, timestep=0.5, stride=stride, block_length=block_length
+    )
+    for frame in data:
+        accumulator.add(frame)
+    time, acf = accumulator.results()[:2]
+
+    assert accumulator.nblocks == 2
+    blocks = data[::stride].reshape(2, block_length, 5, 3)
+    expected = [
+        np.mean(np.sum(blocks[:, : block_length - k] * blocks[:, k:], axis=3))
+        for k in range(5)
+    ]
+    dt = 0.5 * stride
+    np.testing.assert_allclose(acf, np.array(expected) * dt / (2 * np.pi), atol=1e-12)
+    np.testing.assert_allclose(time, np.arange(5) * dt)
