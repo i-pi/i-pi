@@ -211,6 +211,9 @@ class Simulation:
         self.smotion = smotion
 
         self.chk = None
+        # a function called with the simulation as argument before the first
+        # step and after each step and its outputs
+        self.step_callback = None
         # whether the steps are compiled (--jit), as set when the simulation is bound
         self.jit = False
         self.finished = False
@@ -343,6 +346,9 @@ class Simulation:
             if not softexit.triggered:
                 raise
 
+        if self.step == 0 and self.step_callback is not None:
+            self.step_callback(self)
+
         # saves the state to go back to if a step gets interrupted by a (soft) exit
         self.store()
 
@@ -373,6 +379,8 @@ class Simulation:
                     break
                 if write_outputs:
                     self.write_outputs()
+                if self.step_callback is not None:
+                    self.step_callback(self)
             except SystemExit:
                 # raised by a soft exit made while waiting for forces, which
                 # goes back to the stored state, outputs included
