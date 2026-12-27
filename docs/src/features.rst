@@ -697,6 +697,35 @@ are easily done through the manual input of each atom’s masses.
   — BIBTEX:
   `fetch <http://www.doi2bib.org/bib/10.1103%2FPhysRevLett.117.115702>`__
 
+Gyro-gauge Ring-polymer Molecular Dynamics
+------------------------------------------
+
+Vibrational spectra from RPMD have spurious peaks when an internal mode of
+the ring polymer is resonant with a vibration. A gauge field on a degenerate
+pair of internal normal modes shifts its frequency from :math:`\omega_k` to
+:math:`\sqrt{\omega_k^2 + \Gamma_k^2}`, in axes that rotate with
+:math:`\Gamma_k`. The field exerts a force
+perpendicular to the velocity in the plane of the two modes, which does no
+work: the conserved quantity and the canonical averages do not change, and no
+thermostat is needed. Activated with
+``<gauge> [ Gamma ] </gauge>`` within the ``<normal_modes>`` block, for the
+fields :math:`\Gamma_k = k \Gamma` of gauge RPMD, or with
+``<gauge style='manual'> [ Gamma_1, Gamma_2, ... ] </gauge>`` to choose the
+field of each pair, e.g. to act on the resonant modes only, which is an
+extension of the published method. Reversing all the fields has no effect on
+spectra, but reversing only some of them does. The momenta are
+mass times velocity, as without field, and not the canonical ones. The time
+step should be well below
+:math:`\pi / (\sqrt{\omega_k^2 + \Gamma_k^2} + |\Gamma_k|)` for all the pairs. See
+``examples/features/path_integral_quantum_dynamics/gyro_gauge_rpmd``.
+
+| **Main contributors:** Mariana Rossi
+| **Theory:**
+| J. A. Geuther, J. O. Richardson, *“Using gauge freedom to remove spurious
+  resonances in path-integral simulations of vibrational spectra in
+  condensed-phase systems”*, arXiv:2612.29098 (2026)
+| URL: `arxiv.org/abs/2612.29098 <https://arxiv.org/abs/2612.29098>`__
+
 Thermostatted Ring-polymer Molecular Dynamics
 ---------------------------------------------
 

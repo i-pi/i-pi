@@ -1,0 +1,43 @@
+<simulation verbosity='medium'>
+  <output prefix='simulation'>
+    <properties stride='10' filename='out'> [ step, time{picosecond}, conserved, temperature{kelvin}, kinetic_md, spring, potential ] </properties>
+    <trajectory filename='xc' stride='4'> x_centroid{angstrom} </trajectory>
+  </output>
+  <total_steps>4000</total_steps>
+  <prng>
+    <seed>32415</seed>
+  </prng>
+  <ffdirect name='oh'>
+    <pes> custom </pes>
+    <pes_path> oh_bond.py </pes_path>
+    <parameters> { k: 0.52664, r0: 1.83239 } </parameters>
+  </ffdirect>
+  <system>
+    <initialize nbeads='32'>
+      <file mode='xyz'> init.xyz </file>
+      <velocities mode='thermal' units='kelvin'> 109 </velocities>
+    </initialize>
+    <normal_modes>
+      <!-- one field for each of the 15 pairs of internal modes: only the
+           fourth, which is resonant with the stretch at 109 K, has one -->
+      <gauge style='manual' units='inversecm'>
+        [ 0, 0, 0, 3219, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+      </gauge>
+    </normal_modes>
+    <forces>
+      <force forcefield='oh'/>
+    </forces>
+    <motion mode='dynamics'>
+      <fixcom> False </fixcom>
+      <dynamics mode='nvt'>
+        <timestep units='femtosecond'> 0.25 </timestep>
+        <thermostat mode='pile_l'>
+          <tau units='femtosecond'> 100 </tau>
+        </thermostat>
+      </dynamics>
+    </motion>
+    <ensemble>
+      <temperature units='kelvin'> 109 </temperature>
+    </ensemble>
+  </system>
+</simulation>

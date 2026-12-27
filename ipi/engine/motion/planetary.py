@@ -140,6 +140,8 @@ class Planetary(Motion):
                 / (beads.nbeads * np.sin(np.pi / beads.nbeads))
             )
             self.dnm.mode = "manual"
+        # the averages sampled with these modes do not depend on gauge fields
+        self.dnm.gauge = 0.0
 
         self.dnm.bind(ens, self, beads=self.dbeads, forces=self.dforces)
         self.dnm.qnm_[:] = (

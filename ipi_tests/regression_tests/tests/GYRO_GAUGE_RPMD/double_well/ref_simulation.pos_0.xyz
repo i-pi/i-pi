@@ -1,0 +1,63 @@
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           0  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H   0.00000000e+00   0.00000000e+00   0.00000000e+00
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           1  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -4.63952619e-02   1.12774825e-02  -3.82505484e-02
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           2  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -6.47442742e-02   3.51198982e-02  -9.49150536e-02
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           3  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -6.60377176e-02   2.21286598e-02  -1.32486195e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           4  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -5.81598946e-02  -1.87475857e-02  -1.71556229e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           5  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -7.53438809e-02  -3.17291281e-02  -1.83479760e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           6  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -1.37652371e-01  -2.58557118e-02  -1.83504895e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           7  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -1.70876540e-01   3.87592273e-03  -1.80661411e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           8  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -1.67920260e-01  -1.20460357e-02  -1.69285549e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:           9  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -2.10734590e-01   2.22716700e-02  -1.68370299e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          10  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -2.51253200e-01   7.61901202e-02  -1.84757335e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          11  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -2.54476588e-01   9.73462885e-02  -2.01568204e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          12  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -2.57682242e-01   1.30694126e-01  -2.15122613e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          13  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -2.93569014e-01   1.59631270e-01  -2.22645155e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          14  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -3.15889435e-01   2.28291484e-01  -2.40184035e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          15  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -3.32793620e-01   3.10400176e-01  -2.30162727e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          16  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -3.72463938e-01   3.70546003e-01  -2.37582855e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          17  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -4.34174850e-01   3.90818445e-01  -2.34803734e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          18  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -5.02531753e-01   4.02793223e-01  -2.46668778e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          19  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -5.22605890e-01   4.03184651e-01  -2.33954279e-01
+1
+# CELL(abcABC):   1.88972610e+02    1.88972610e+02    1.88972610e+02    9.00000000e+01    9.00000000e+01    9.00000000e+01  Step:          20  Bead:       0 positions{atomic_unit}  cell{atomic_unit}
+       H  -5.57535720e-01   3.96423286e-01  -2.37276310e-01

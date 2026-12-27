@@ -41,6 +41,23 @@ def _free_rp_step(pnm, qnm, prop_pq_ms):
     return p * prop[0, 0] + q * prop[0, 1], p * prop[1, 0] + q * prop[1, 1]
 
 
+@compiled
+def _free_gauge_step(pnm, qnm, prop_pq_ms, prop_gauge, m3):
+    """As `_free_rp_step`, with a gauge field that couples each normal mode k
+    to its partner nbeads-k through the propagator `prop_gauge`."""
+
+    p, q, m, prop = pnm[1:], qnm[1:], m3[1:], prop_pq_ms[:, :, 1:]
+    # without the centroid, the partners are the modes in reverse order
+    pp, qp = xp.flip(p, axis=0), xp.flip(q, axis=0)
+    cross = prop_gauge[..., None]
+    new_p = p * prop[0, 0] + q * prop[0, 1]
+    new_q = p * prop[1, 0] + q * prop[1, 1]
+    return (
+        new_p + pp * cross[0, 0] + qp * cross[0, 1] * m,
+        new_q + pp * cross[1, 0] / m + qp * cross[1, 1],
+    )
+
+
 class NormalModes:
     """Handles the path normal modes.
 
@@ -76,10 +93,19 @@ class NormalModes:
        omegak: The normal mode frequencies for the free ring polymer.
           Trotter values, or economised ("eco") values fitted to reproduce
           harmonic radii of gyration. Depends on omegan, mode and nm_freqs.
+       gauge_mode: A string specifying how the gauge fields are given.
+       gauge: The strengths of the gauge fields given in input (angular
+          frequencies). Empty, or all zeros, without fields.
+       gammak: The gauge field on each normal mode, of opposite signs for the
+          two modes of a pair. Depends on gauge, gauge_mode, mode and
+          propagator.
        prop_pq: An array holding the exact normal mode propagator for the
           free ring polymer, using mass scaled coordinates.
-          See J. Chem. Phys. 133, 124101 (2010). Depends on the bead masses
-          and the timestep.
+          See J. Chem. Phys. 133, 124101 (2010). Depends on the bead masses,
+          the timestep and gammak.
+       prop_gauge: The part of the propagator that couples the two modes of
+          each pair in a gauge field, for the modes other than the centroid.
+          Depends on omegak, gammak and the timestep.
        nm_factor: An array of dynamical mass factors associated with each of
           the normal modes. Depends on nm_freqs and mode, and on omegak (so on
           the temperature) for the manual, pa-cmd and wmax-cmd modes with
@@ -110,6 +136,8 @@ class NormalModes:
         nmts=1,
         fft_threads=1,
         fft_float32=False,
+        gauge_mode="uniform",
+        gauge=None,
     ):
         """Initializes NormalModes.
 
@@ -120,10 +148,15 @@ class NormalModes:
            transform_method: A string specifying how to do the normal mode
               transformation.
            freqs: A list of data used to calculate the dynamical mass factors.
+           gauge_mode: A string specifying how the gauge fields are given:
+              'uniform' or 'manual' (see get_gammak).
+           gauge: A list of the strengths of the gauge fields.
         """
 
         if freqs is None:
             freqs = []
+        if gauge is None:
+            gauge = []
         if open_paths is None:
             open_paths = []
         self.open_paths = np.asarray(open_paths, int)
@@ -142,6 +175,10 @@ class NormalModes:
         )
         self.fft_threads = fft_threads
         self.fft_float32 = fft_float32
+        self.gauge_mode_ = depend_value(name="gauge_mode", value=gauge_mode)
+        self.gauge_ = depend_array(
+            name="gauge", value=np.asarray(gauge, float), host=True
+        )
 
     def copy(self, freqs=None):
         """Creates a new NormalModes object from the original.
@@ -164,6 +201,8 @@ class NormalModes:
             self.nmts,
             self.fft_threads,
             self.fft_float32,
+            self.gauge_mode,
+            self.gauge.copy(),
         )
         return newnm
 
@@ -328,11 +367,37 @@ class NormalModes:
 
         dpipe(self.motion.dt_, self.dt_)
 
+        self.gammak_ = depend_array(
+            name="gammak",
+            value=np.zeros(self.nbeads, float),
+            func=self.get_gammak,
+            dependencies=[
+                self.gauge_,
+                self.gauge_mode_,
+                self.mode_,
+                self.propagator_,
+            ],
+        )
+        self.gammak_.get()  # checks the input
+
         self.prop_pq_ = depend_array(
             name="prop_pq",
             value=np.zeros((2, 2, self.beads.nbeads)),
             func=self.get_prop_pq,
-            dependencies=[self.omegak_, self.nm_factor_, self.dt_, self.propagator_],
+            dependencies=[
+                self.omegak_,
+                self.nm_factor_,
+                self.dt_,
+                self.propagator_,
+                self.gauge_,
+                self.gammak_,
+            ],
+        )
+        self.prop_gauge_ = depend_array(
+            name="prop_gauge",
+            value=np.zeros((2, 2, self.beads.nbeads - 1)),
+            func=self.get_prop_gauge,
+            dependencies=[self.omegak_, self.gammak_, self.dt_],
         )
 
         self.o_prop_pq_ = depend_array(
@@ -523,10 +588,53 @@ class NormalModes:
         Returns:
            An array of the form (2, 2, nbeads). Each 2*2 array prop_pq[:,:,i]
            gives the exact propagator or Cayley propagator for the i-th normal mode of the
-           ring polymer.
+           ring polymer. In a gauge field, it is the part that acts on the
+           mode itself (see prop_gauge for the part that acts on its partner).
         """
 
-        return self._propagator_matrices(self.omegak, self.nm_factor)
+        prop = self._propagator_matrices(self.omegak, self.nm_factor)
+        if self.has_gauge():
+            prop = xp.concat([prop[:, :, :1], self._gauge_matrices()[0]], axis=-1)
+        return prop
+
+    def get_prop_gauge(self):
+        """Returns the part of the propagator in a gauge field that acts on the
+        partner of each normal mode, as an array of shape (2, 2, nbeads-1),
+        without the centroid."""
+
+        return self._gauge_matrices()[1]
+
+    def _gauge_matrices(self):
+        """Exact propagators of the pairs of normal modes in a gauge field.
+
+        A mode of frequency w and its partner (primed) follow, for physical
+        masses m and a field g (of opposite sign for the partner),
+
+           dq/dt = p / m,   dp/dt = -m w^2 q + 2 g p'.
+
+        In axes that rotate with angular frequency g in the plane of the two
+        modes, this is a harmonic motion of frequency s = sqrt(w^2 + g^2).
+
+        Returns:
+           Two arrays of shape (2, 2, nbeads-1), for the modes other than the
+           centroid, that propagate each mode from its own momentum and position,
+           and from those of its partner."""
+
+        dt, w, g = self.dt, self.omegak[1:], self.gammak[1:]
+        s = xp.sqrt(w**2 + g**2)
+        # harmonic motion in the rotating axes, and rotation of the axes. The
+        # terms with g * sin come from the velocity of the rotation
+        cos, sin = xp.cos(s * dt), xp.sin(s * dt) / s
+        c, r = xp.cos(g * dt), xp.sin(g * dt)
+        own = [
+            [c * cos - r * g * sin, -(w**2) * c * sin],
+            [c * sin, c * cos + r * g * sin],
+        ]
+        partner = [
+            [r * cos + c * g * sin, -(w**2) * r * sin],
+            [r * sin, r * cos - c * g * sin],
+        ]
+        return tuple(xp.stack([xp.stack(row) for row in m]) for m in (own, partner))
 
     def _propagator_matrices(self, omegak, nm_factor):
         """Exact or Cayley propagators for normal modes with frequencies
@@ -581,6 +689,60 @@ class NormalModes:
         """
 
         return self._propagator_matrices(self.o_omegak, self.o_nm_factor)
+
+    def has_gauge(self):
+        """Returns True if there are gauge fields on the normal modes, which
+        come in pairs only with three or more beads."""
+
+        return self.nbeads > 2 and bool(np.any(self.gauge))
+
+    def get_gammak(self):
+        """Returns the gauge field on each normal mode, and checks that the
+        fields given in input can be used.
+
+        Modes k and nbeads-k, for 1 <= k < nbeads/2, are a pair, with fields
+        Gamma_k and -Gamma_k. The centroid and, for an even number of beads, the
+        mode nbeads/2 have no partner and no field. Gamma_k is k * gauge[0]
+        with the 'uniform' mode, and gauge[k-1] with the 'manual' one.
+        """
+
+        gammak = np.zeros(self.nbeads, float)
+        if not self.has_gauge():
+            if np.any(self.gauge):
+                warning(
+                    "Gauge fields have no effect with fewer than three beads.",
+                    verbosity.low,
+                )
+            return xp.asarray(gammak)
+
+        npairs = (self.nbeads - 1) // 2
+        if self.gauge_mode == "uniform":
+            if len(self.gauge) != 1:
+                raise ValueError(
+                    "A uniform gauge field requires a single value "
+                    "(style='manual' takes one for each pair)."
+                )
+            fields = self.gauge[0] * np.arange(1, npairs + 1)
+        else:
+            if len(self.gauge) != npairs:
+                raise ValueError(
+                    f"Manual gauge fields require {npairs} values with {self.nbeads} "
+                    "beads, one for each pair of internal modes of the path."
+                )
+            fields = self.gauge
+        if self.mode != "rpmd":
+            raise ValueError(
+                "Gauge fields require physical masses and Trotter springs, "
+                f"and cannot be used with the '{self.mode}' frequencies."
+            )
+        if self.propagator != "exact":
+            raise ValueError("Gauge fields require the exact propagator.")
+        if len(self.open_paths) > 0 or len(self.bosons) > 0:
+            raise ValueError("Gauge fields cannot be used with open paths or bosons.")
+
+        gammak[1 : npairs + 1] = fields
+        gammak[self.nbeads - npairs :] = -fields[::-1]
+        return xp.asarray(gammak)
 
     def get_nmm(self):
         """Returns dynamical mass factors, i.e. the scaling of normal mode
@@ -800,6 +962,13 @@ class NormalModes:
         propagated at the same time by a matrix multiplication.
         A special Cartesian propagator is used for bosonic exchange.
 
+        In gyro-gauge RPMD, a gauge field couples the two degenerate modes of
+        each pair by a force perpendicular to their velocity, which does no
+        work: the conserved quantity and the canonical distribution are those
+        without the field. The momenta are the kinetic ones, mass times
+        velocity, as without field, so they are not shifted when a field is
+        switched on.
+
         Also note that the centroid coordinate is propagated in qcstep, so is
         not altered here.
         """
@@ -814,6 +983,7 @@ class NormalModes:
                     Feel free to implement it if you want to use it :) """
                 )
 
+            self.gammak_.get()  # refuses fields that were set during the run
             self.free_babstep()
 
         else:
@@ -822,8 +992,17 @@ class NormalModes:
                     "@Normalmodes : Bosonic forces not compatible right now with the exact or Cayley propagators."
                 )
 
-            # the propagator holds that of the open paths for their atoms
-            new_pnm, new_qnm = _free_rp_step(self.pnm, self.qnm, self.prop_pq_ms)
+            if self.has_gauge():
+                new_pnm, new_qnm = _free_gauge_step(
+                    self.pnm,
+                    self.qnm,
+                    self.prop_pq_ms,
+                    self.prop_gauge,
+                    self.beads.m3,
+                )
+            else:
+                # the propagator holds that of the open paths for their atoms
+                new_pnm, new_qnm = _free_rp_step(self.pnm, self.qnm, self.prop_pq_ms)
             # updates the "real" vectors
             self.pnm_[1:] = new_pnm
             self.qnm_[1:] = new_qnm
@@ -876,6 +1055,9 @@ dproperties(
         "transform_method",
         "propagator",
         "nm_freqs",
+        "gauge_mode",
+        "gauge",
+        "gammak",
         "bosons",
         "qnm",
         "pnm",
@@ -892,6 +1074,7 @@ dproperties(
         "prop_pq",
         "prop_pq_ms",
         "o_prop_pq",
+        "prop_gauge",
         "kins",
         "kin",
         "kstress",

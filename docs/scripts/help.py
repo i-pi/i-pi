@@ -108,6 +108,7 @@ objects = {
     "prng": prng.InputRandom(),
     "normal_modes": normalmodes.InputNormalModes(),
     "frequencies": normalmodes.InputNMFrequencies(),
+    "gauge": normalmodes.InputGauge(),
     "bosons": normalmodes.InputBosons(),
     "initialize": initializer.InputInitializer(),
     "file": initializer.InputInitFile(),
