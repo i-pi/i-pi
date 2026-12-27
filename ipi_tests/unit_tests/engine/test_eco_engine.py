@@ -143,15 +143,19 @@ def test_eco_dynamics(simulation, propagator):
 
 
 def test_guard_bosons(simulation):
-    with pytest.raises(ValueError, match="bosons or open paths"):
+    with pytest.raises(ValueError, match="cannot be used with bosons"):
         with simulation(eco_xml(nm_extra="<bosons id='index'> [0] </bosons>")):
             pass
 
 
-def test_guard_open_paths(simulation):
-    with pytest.raises(ValueError, match="bosons or open paths"):
-        with simulation(eco_xml(nm_extra="<open_paths> [0] </open_paths>")):
-            pass
+def test_eco_open_path(simulation):
+    """Compare the open-chain frequencies with openlm.f for 2500 cm^-1 at 300 K."""
+    with simulation(eco_xml(nm_extra="<open_paths> [0] </open_paths>")) as sim:
+        nm = sim.syslist[0].nm
+        ref = [0, 0.39001090] + [1.04740473, 1.31782647] * 3
+        np.testing.assert_allclose(to_numpy(nm.o_omegak) / nm.omegan, ref, atol=1e-6)
+        sim.run(2, write_outputs=False)
+        assert np.isfinite(sim.properties("conserved"))
 
 
 def test_guard_nm_freqs(simulation):
