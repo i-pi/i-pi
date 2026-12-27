@@ -62,7 +62,6 @@ def gleacf(
     # computes the facf kernel
     info("# computing the kernel.", verbosity.low)
     ker = gle_frequency_kernel(ix, Ap, Dp)
-    print(ker)
 
     # (de-)convolutes the spectrum
     if action == "conv":

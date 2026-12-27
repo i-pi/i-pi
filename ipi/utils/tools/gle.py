@@ -8,7 +8,7 @@ for the notation and basic equations
 import numpy as np
 from ipi.inputs.simulation import InputSimulation
 from ipi.utils.io.inputs import io_xml
-from ipi.utils.messages import warning, info, verbosity
+from ipi.utils.messages import info, verbosity
 
 
 def get_gle_matrices(ipi_input, time_scaling=1.0):
@@ -128,15 +128,11 @@ def gle_frequency_kernel(omega, Ap, Dp):
     dKer = np.zeros((ngrid, ngrid), float)
     omlist = omega.copy()
     omlist[0] = max(omlist[0], dw * 1e-1)  # can't handle zero frequency
-    om2list = omlist**2
+    # each element is the average over the bin centered on omega (cut at zero
+    # frequency), so that lines narrower than the grid spacing keep their weight
+    lo = np.clip(omega - 0.5 * dw, 0, None)[:, None]
+    hi = (omega + 0.5 * dw)[:, None]
     y = 0
-    if Ap[0, 0] < 2.0 * dw:
-        warning(
-            """White-noise term is weaker than the spacing of the 
-            frequency grid. Will increase automatically to avoid 
-            instabilities in the numerical integration.""",
-            verbosity.low,
-        )
 
     # outer loop over the physical frequency
     for omega_0 in omlist:
@@ -144,26 +140,25 @@ def gle_frequency_kernel(omega, Ap, Dp):
         dAqp = Aqp(omega_0, Ap) / omega_0
         dDqp = Dqp(omega_0, Dp) / omega_0
         dCqp = Cqp(omega_0, dAqp, dDqp)
-        if dAqp[1, 1] < 2.0 * dw / omega_0:
-            dAqp[1, 1] = 2.0 * dw / omega_0
 
         dAqp2 = np.dot(dAqp, dAqp)
-        # diagonalizes dAqp2 to accelerate the evaluation further down in the inner loop
+        # diagonalizes dAqp2, so that the spectrum is a sum of terms
+        # c / (w^2 + (omega/omega_0)^2), that are integrated analytically
         w2, omat = np.linalg.eig(dAqp2)
-        w = np.sqrt(w2)
+        w = np.sqrt(w2.astype(complex))
         oinv = np.linalg.inv(omat)
 
-        ow1 = omat[1, :] * w / omega_0
-        o1cqp1 = np.dot(oinv, dCqp)[:, 1]
-        x = 0
-        om2om0 = om2list / omega_0**2
-        # keeps working in scaled coordinates at this point
-        for oo0x in om2om0:
-            dKer[x, y] = np.real(np.dot(ow1, o1cqp1 / (w2 + oo0x)))
-            x += 1
+        c = omat[1, :] * np.dot(oinv, dCqp)[:, 1]
+        integral = np.real(
+            (c * (np.arctan(hi / omega_0 / w) - np.arctan(lo / omega_0 / w))).sum(
+                axis=1
+            )
+        )
+        dKer[:, y] = integral / (hi - lo)[:, 0]
         y += 1
 
-    return dKer * dw * 2.0 / np.pi
+    # rounding can give tiny negative values
+    return np.clip(dKer, 0, None) * dw * 2.0 / np.pi
 
 
 def isra_deconvolute(omega, y, ker, steps=100, stride=None):
@@ -185,7 +180,7 @@ def isra_deconvolute(omega, y, ker, steps=100, stride=None):
         if np.fmod(i, stride) == 0 and i != 0:
             cnvg = np.asarray(
                 (
-                    np.linalg.norm((np.dot(f, ker) - y)) ** 2,
+                    np.linalg.norm((np.dot(ker, f) - y)) ** 2,
                     np.linalg.norm(np.gradient(np.gradient(f))) ** 2,
                 )
             )

@@ -247,6 +247,12 @@ or because they were approved explicitly:
   lag is divided by the number of pairs of frames, so the results differ from those of earlier versions, and
   the only window is that of `-ftwin`. The calculation is also available as
   `ipi.utils.tools.AutocorrelationAccumulator`, which takes one frame at a time (optionally with a stride).
+- `i-pi-gleacf` (`gle_frequency_kernel`): the spectrum of each oscillator was evaluated at the points of the
+  frequency grid, so a line narrower than the grid spacing gained or lost weight depending on where its peak
+  fell (and the white-noise term was raised when it was smaller than twice the spacing, which did not catch
+  coloured-noise matrices with a small friction at low frequency). Each element is the analytical average of
+  the spectrum over the bin, so the weight of each oscillator is conserved for any line width. The error
+  printed by `isra_deconvolute` was that of the transposed kernel.
 - `InteractiveSimulation` takes a `step_callback` function, called with the simulation before the first
   step and after each step and its outputs (`examples/features/scripting-api/run-vvac.py` uses it to
   accumulate the velocity correlation function during the run).

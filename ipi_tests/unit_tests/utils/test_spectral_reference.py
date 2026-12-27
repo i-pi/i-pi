@@ -27,10 +27,70 @@ def test_langevin_spectrum_matches_damped_oscillator_response():
     gamma = 0.61
     dw = omega[1] - omega[0]
     kernel = gle_frequency_kernel(omega, np.array([[gamma]]), np.array([[2 * gamma]]))
-    w = omega[:, None]
-    w0 = omega[None, :]
+    # the kernel is the average of the spectrum over each bin of the grid
+    sub = (np.arange(200) + 0.5) / 200 - 0.5
+    w = (omega[:, None] + sub * dw)[:, None, :]
+    w0 = omega[None, :, None]
     expected = 2 / np.pi * dw * gamma * w**2 / ((w0**2 - w**2) ** 2 + gamma**2 * w**2)
-    np.testing.assert_allclose(kernel, expected, rtol=1e-10, atol=1e-12)
+    np.testing.assert_allclose(kernel, expected.mean(axis=2), rtol=1e-5, atol=1e-12)
+
+
+# a GLE with a friction that goes from 2 at zero frequency to 150 at high frequency
+NARROW_AP = np.array([[150.0, 149.0], [149.0, 150.0]])
+
+
+@pytest.mark.parametrize(
+    "ap",
+    [
+        NARROW_AP,
+        np.array([[531.0]]),
+        np.array([[50.0]]),
+        np.array([[0.01]]),
+        np.array([[0.0, 30.0], [-30.0, 200.0]]),
+        np.array([[0.0, 3.0], [-3.0, 200.0]]),
+    ],
+)
+def test_frequency_kernel_conserves_weight(ap):
+    """The spectrum of each oscillator integrates to one, minus the tail beyond
+    the grid, also when its line is narrower than the grid spacing."""
+    omega = np.arange(0, 4600, 8.0)
+    kernel = gle_frequency_kernel(omega, ap, ap + ap.T)
+    weights = np.ones(len(omega))
+    weights[0] = 0.5
+    tail = 2 / np.pi * ap[0, 0] / (omega[-1] + 4.0)
+    assert np.all(kernel >= 0)
+    np.testing.assert_allclose(
+        (weights @ kernel)[1:100], 1 - tail, atol=0.02 * tail + 1e-5
+    )
+
+
+def test_frequency_kernel_narrow_line_matches_bin_average():
+    """A line narrower than the grid spacing: the kernel is the average over
+    the bins of the spectrum, here evaluated on a fine grid."""
+    omega = np.arange(0, 4600, 8.0)
+    omega_0 = omega[6]
+    kernel = gle_frequency_kernel(omega, NARROW_AP, NARROW_AP + NARROW_AP.T)
+
+    a = Aqp(omega_0, NARROW_AP)
+    c = np.diag([1 / omega_0**2, 1.0, 1.0])
+    fine = (np.arange(16000) + 0.5) * 0.01 + 4.0
+    spectrum = [(a @ np.linalg.inv(a @ a + w**2 * np.eye(3)) @ c)[1, 1] for w in fine]
+    expected = np.reshape(spectrum, (20, 800)).mean(axis=1) * 8.0 * 2 / np.pi
+    np.testing.assert_allclose(kernel[1:21, 6], expected, rtol=1e-4)
+
+
+def test_deconvolution_recovers_convolved_spectrum():
+    omega = np.arange(0, 4600, 8.0)
+    kernel = gle_frequency_kernel(omega, NARROW_AP, NARROW_AP + NARROW_AP.T)
+    spectrum = sum(
+        h * np.exp(-0.5 * ((omega - w0) / s) ** 2)
+        for h, w0, s in [(1.0, 600, 120), (0.5, 1650, 60), (0.8, 3500, 100)]
+    )
+    result, spectra, errors, curvature = isra_deconvolute(
+        omega, kernel @ spectrum, kernel, steps=400, stride=40
+    )
+    assert np.all(np.diff(errors) < 0)
+    np.testing.assert_allclose(result, spectrum, atol=0.05)
 
 
 def test_deconvolution_recovers_identity_spectrum():
