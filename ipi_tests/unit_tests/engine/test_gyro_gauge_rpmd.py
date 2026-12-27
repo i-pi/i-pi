@@ -14,6 +14,7 @@ from scipy.linalg import expm
 
 from ipi.utils.array_backend import to_numpy, xp
 from ipi.utils.nmtransform import mk_nm_matrix
+from ipi_tests import test_tools
 from ipi_tests.unit_tests.engine.inputs import (
     PrescribedPolynomial,
     harmonic_input,
@@ -262,6 +263,8 @@ def test_planetary_motion_samples_without_fields(simulation):
     """The planetary model copies the normal modes to sample averages, which do
     not depend on the fields, with frequencies that do not support them"""
 
+    if test_tools.ipi_backend == "jax":
+        pytest.skip("the planetary motion does not support JAX")
     planetary = ET.fromstring(
         "<planetary mode='md'><timestep>0.02</timestep><nsamples>2</nsamples>"
         "<stride>1</stride><screen>0.0</screen></planetary>"
