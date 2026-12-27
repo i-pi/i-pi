@@ -7,7 +7,11 @@ Rossi, Kapil, Ceriotti, JCP (2018) http://doi.org/10.1063/1.4990536
 import sys
 import argparse
 import numpy as np
-from ipi.utils.tools import gle_frequency_kernel, isra_deconvolute, get_gle_matrices
+from ipi.utils.tools import (
+    gle_convolute_spectrum,
+    gle_deconvolute_spectrum,
+    get_gle_matrices,
+)
 from ipi.utils.messages import info, verbosity
 
 
@@ -44,11 +48,7 @@ def gleacf(
         Ap, Cp, Dp = get_gle_matrices(path2ixml, tscale)
     elif path2ixml is None and path2iA is not None:
         Ap = np.loadtxt(path2iA, dtype=float, ndmin=2) * tscale
-        if path2iC is not None:
-            Cp = np.loadtxt(path2iC)
-        else:
-            Cp = np.eye(len(Ap))
-        Dp = np.dot(Ap, Cp) + np.dot(Cp, Ap.T)
+        Cp = np.loadtxt(path2iC) if path2iC is not None else None
     else:
         raise Exception(
             "The drift and covariance matrixes have to be provided either through the i-pi xml file or manually."
@@ -59,18 +59,19 @@ def gleacf(
     ix = ifacf[:, 0]
     iy = ifacf[:, 1]
 
-    # computes the facf kernel
-    info("# computing the kernel.", verbosity.low)
-    ker = gle_frequency_kernel(ix, Ap, Dp)
-
     # (de-)convolutes the spectrum
     if action == "conv":
-        info("# printing the output spectrum.", verbosity.low)
-        # yes, the convolution is just np.dot(iy, ker.T)
-        output_facf((ix, np.dot(iy, ker.T)), oprefix, input_facf(path2ifacf, nrows, 1))
+        info("# convoluting the input spectrum.", verbosity.low)
+        output_facf(
+            (ix, gle_convolute_spectrum(ix, iy, Ap, Cp)),
+            oprefix,
+            input_facf(path2ifacf, nrows, 1),
+        )
     elif action == "deconv":
         info("# deconvoluting the input spectrum.", verbosity.low)
-        dey, ldey, err, lap = isra_deconvolute(ix, iy, ker, dparam[0], dparam[1])
+        dey, ldey, err, lap = gle_deconvolute_spectrum(
+            ix, iy, Ap, Cp, dparam[0], dparam[1], return_history=True
+        )
         np.savetxt(oprefix + "_decacf.data", np.vstack([ix, dey]).T)
         np.savetxt(oprefix + ".err_lap", np.vstack([err, lap]).T)
         print(ldey.shape)

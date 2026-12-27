@@ -6,7 +6,7 @@ from ipi.scripting import (
     InteractiveSimulation,
 )
 from ipi.utils.array_backend import to_numpy, xp
-from ipi.utils.tools import AutocorrelationAccumulator
+from ipi.utils.tools import AutocorrelationAccumulator, gle_deconvolute_spectrum
 from ipi.utils.units import unit_to_internal
 import numpy as np
 import ase, ase.io
@@ -41,7 +41,12 @@ print(f'# Equilibrated, temperature: {sim_eq.properties("temperature")}')
 # the frames in blocks. The second one stores only one frame every 4, which
 # is cheaper but gives a spectrum that covers a smaller range of frequencies
 dt = unit_to_internal("time", "femtosecond", timestep)
-acf_fine = AutocorrelationAccumulator(maximum_lag=400, block_length=800, timestep=dt)
+acf_fine = AutocorrelationAccumulator(
+    maximum_lag=400,
+    block_length=800,
+    timestep=dt,
+    spectral_windowing="cosine-hanning",
+)
 acf_coarse = AutocorrelationAccumulator(
     maximum_lag=100, block_length=200, timestep=dt, stride=4
 )
@@ -58,16 +63,17 @@ def accumulate(sim):
     acf_coarse.add(velocities)
 
 
-# The production simulation uses a gentle global thermostat, that does not
-# disturb the dynamics, and starts from the equilibrated positions and momenta
+# The production simulation starts from the equilibrated positions and momenta,
+# and uses the default "smart" thermostat. This is a generalized Langevin
+# equation that acts on each degree of freedom, and broadens the peaks in
+# the spectrum, in a way that can be predicted and corrected afterwards
 sim = InteractiveSimulation(
     simulation_xml(
         structures=data,
         forcefield=forcefield,
         motion=motion_nvt_xml(
             timestep=timestep * ase.units.fs,
-            thermostat="svr",
-            tau=1000 * ase.units.fs,
+            target_timescale=1000 * ase.units.fs,
         ),
         temperature=300,
         prefix="vvac",
@@ -85,3 +91,12 @@ for name, acf in [("fine", acf_fine), ("coarse", acf_coarse)]:
     nfreq = len(omega) // 2
     np.savetxt(f"vvac-{name}_facf.data", np.c_[omega, fvvacf, fvvacf_err][:nfreq])
     print(f"# {name}: {acf.nblocks} blocks, <v^2> = {vvacf[0] * 2 * np.pi / acf.dt}")
+
+# Removes the effect of the thermostat from the spectrum, to recover that of
+# the unperturbed dynamics. This needs the drift matrix of the thermostat
+# (in atomic units, as the frequencies), that is fetched from the simulation
+omega, fvvacf = acf_fine.results()[3:5]
+nfreq = len(omega) // 2
+drift = to_numpy(sim.syslist[0].motion.thermostat.A)
+deconvoluted = gle_deconvolute_spectrum(omega[:nfreq], fvvacf[:nfreq], drift)
+np.savetxt("vvac-fine_decfacf.data", np.c_[omega[:nfreq], deconvoluted])

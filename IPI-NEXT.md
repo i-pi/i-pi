@@ -252,7 +252,8 @@ or because they were approved explicitly:
   fell (and the white-noise term was raised when it was smaller than twice the spacing, which did not catch
   coloured-noise matrices with a small friction at low frequency). Each element is the analytical average of
   the spectrum over the bin, so the weight of each oscillator is conserved for any line width. The error
-  printed by `isra_deconvolute` was that of the transposed kernel.
+  printed by `isra_deconvolute` was that of the transposed kernel. `ipi.utils.tools.gle_convolute_spectrum`
+  and `gle_deconvolute_spectrum` take a spectrum and the drift matrix, and are what the tool calls.
 - `InteractiveSimulation` takes a `step_callback` function, called with the simulation before the first
   step and after each step and its outputs (`examples/features/scripting-api/run-vvac.py` uses it to
   accumulate the velocity correlation function during the run).

@@ -2,7 +2,15 @@
 
 import numpy as np
 import pytest
-from ipi.utils.tools.gle import Aqp, Dqp, Cqp, gle_frequency_kernel, isra_deconvolute
+from ipi.utils.tools.gle import (
+    Aqp,
+    Dqp,
+    Cqp,
+    gle_frequency_kernel,
+    isra_deconvolute,
+    gle_convolute_spectrum,
+    gle_deconvolute_spectrum,
+)
 from ipi.utils.tools.acf_xyz import compute_acf_xyz, AutocorrelationAccumulator
 
 
@@ -176,3 +184,24 @@ def test_accumulated_correlation_matches_direct_sum(stride, block_length):
     dt = 0.5 * stride
     np.testing.assert_allclose(acf, np.array(expected) * dt / (2 * np.pi), atol=1e-12)
     np.testing.assert_allclose(time, np.arange(5) * dt)
+
+
+def test_spectrum_convolution_helpers_match_kernel():
+    omega = np.arange(0, 1000, 8.0)
+    spectrum = np.exp(-0.5 * ((omega - 400) / 60) ** 2)
+    cp = np.array([[1.0, 0.0], [0.0, 2.0]])
+    for c in [None, cp]:
+        dp = NARROW_AP + NARROW_AP.T if c is None else NARROW_AP @ c + c @ NARROW_AP.T
+        kernel = gle_frequency_kernel(omega, NARROW_AP, dp)
+        convoluted = gle_convolute_spectrum(omega, spectrum, NARROW_AP, c)
+        np.testing.assert_allclose(convoluted, kernel @ spectrum)
+        reference = isra_deconvolute(omega, convoluted, kernel, 50, 10)
+        result = gle_deconvolute_spectrum(
+            omega, convoluted, NARROW_AP, c, steps=50, stride=10, return_history=True
+        )
+        for a, b in zip(result, reference):
+            np.testing.assert_allclose(a, b)
+        np.testing.assert_allclose(
+            gle_deconvolute_spectrum(omega, convoluted, NARROW_AP, c, steps=50),
+            reference[0],
+        )

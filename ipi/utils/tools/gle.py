@@ -190,3 +190,51 @@ def isra_deconvolute(omega, y, ker, steps=100, stride=None):
             spectra.append(f.copy())
 
     return f, np.asarray(spectra), np.asarray(errors), np.asarray(laplas)
+
+
+def _gle_spectrum_kernel(omega, Ap, Cp):
+    """The frequency kernel for a GLE with drift matrix Ap and (free-particle,
+    unit temperature) covariance Cp, that defaults to the canonical one."""
+
+    Ap = np.asarray(Ap, float)
+    Cp = np.eye(len(Ap)) if Cp is None else np.asarray(Cp, float)
+    return gle_frequency_kernel(omega, Ap, np.dot(Ap, Cp) + np.dot(Cp, Ap.T))
+
+
+def gle_convolute_spectrum(omega, spectrum, Ap, Cp=None):
+    """Predicts the velocity spectrum of a simulation thermostatted with a GLE,
+    given that of the unperturbed dynamics, in the harmonic approximation.
+
+    :param omega: an evenly-spaced grid of frequencies
+    :param spectrum: the (mass-scaled) velocity spectrum on that grid
+    :param Ap: the drift matrix of the GLE, in the same units as omega
+    :param Cp: Optional, the covariance of the GLE divided by kT. The
+        default is the identity, which is the case of canonical sampling
+    """
+
+    return np.dot(_gle_spectrum_kernel(omega, Ap, Cp), spectrum)
+
+
+def gle_deconvolute_spectrum(
+    omega, spectrum, Ap, Cp=None, steps=500, stride=None, return_history=False
+):
+    """Removes the effect of a GLE thermostat from a velocity spectrum, to
+    recover that of the unperturbed dynamics, as in Rossi, Kapil, Ceriotti,
+    JCP (2018). The spectrum should not be negative.
+
+    :param omega: an evenly-spaced grid of frequencies
+    :param spectrum: the (mass-scaled) velocity spectrum on that grid
+    :param Ap: the drift matrix of the GLE, in the same units as omega
+    :param Cp: Optional, the covariance of the GLE divided by kT. The
+        default is the identity, which is the case of canonical sampling
+    :param steps: the number of iterations: more iterations give a sharper,
+        but noisier, spectrum
+    :param stride: how often the intermediate results are stored
+    :param return_history: if True, also returns the spectra, the residuals
+        and the squared norms of the second derivative stored every stride
+    """
+
+    result = isra_deconvolute(
+        omega, spectrum, _gle_spectrum_kernel(omega, Ap, Cp), steps, stride
+    )
+    return result if return_history else result[0]

@@ -25,4 +25,5 @@ passed as `step_callback` is called with the simulation object before the
 first step and after each step, and is used to accumulate the velocity
 autocorrelation function (with two different strides) without storing the
 trajectory. It also shows how to chain two simulations, an equilibration and
-a production run.
+a production run, and how to remove from the spectrum the broadening due to
+the thermostat of the production run (`ipi.utils.tools.gle_deconvolute_spectrum`).
