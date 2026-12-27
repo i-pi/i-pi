@@ -24,10 +24,10 @@
       <dynamics mode='nvt'>
         <timestep units='femtosecond'> 0.5 </timestep>
         <!-- a GLE that samples best the modes with a period of 1 ps, and
-             efficiently those within 2.5 decades of frequency on either side -->
+             efficiently a range of frequencies on either side, that is chosen
+             based on the time step (or set with n_gle) -->
         <thermostat mode='smart'>
           <target_timescale units='picosecond'> 1 </target_timescale>
-          <n_gle> 4 </n_gle>
         </thermostat>
       </dynamics>
     </motion>

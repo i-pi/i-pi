@@ -15,7 +15,7 @@ import numpy as np
 
 import ipi.engine.thermostats as ethermostats
 from ipi.utils.inputvalue import *
-from ipi.utils.smartgle import smart_gle_A, SMART_GLE_MAX_N
+from ipi.utils.smartgle import SMART_GLE_MAX_N
 
 __all__ = ["InputThermo"]
 
@@ -70,7 +70,7 @@ class InputThermoBase(Input):
                     "ffl",
                     "smart",
                 ],
-                "help": "The style of thermostatting. 'langevin' specifies a white noise langevin equation to be attached to the cartesian representation of the momenta. 'svr' attaches a velocity rescaling thermostat to the cartesian representation of the momenta. Both 'pile_l' and 'pile_g' attaches a white noise langevin thermostat to the normal mode representation, with 'pile_l' attaching a local langevin thermostat to the centroid mode and 'pile_g' instead attaching a global velocity rescaling thermostat. 'gle' attaches a coloured noise langevin thermostat to the cartesian representation of the momenta, 'nm_gle' attaches a coloured noise langevin thermostat to the normal mode representation of the momenta and a langevin thermostat to the centroid and 'nm_gle_g' attaches a gle thermostat to the normal modes and a svr thermostat to the centroid. 'cl' represents a modified langevin thermostat which compensates for additional white noise from noisy forces or for dissipative effects. 'ffl' is the fast-forward langevin thermostat, in which momenta are flipped back whenever the action of the thermostat changes its direction. 'smart' is a coloured noise langevin thermostat with a pre-defined friction matrix, that samples efficiently a broad range of frequencies around that set by target_timescale; the range grows with the number of additional momenta n_gle. 'multiple' is a special thermostat mode, in which one can define multiple thermostats _inside_ the thermostat tag.",
+                "help": "The style of thermostatting. 'langevin' specifies a white noise langevin equation to be attached to the cartesian representation of the momenta. 'svr' attaches a velocity rescaling thermostat to the cartesian representation of the momenta. Both 'pile_l' and 'pile_g' attaches a white noise langevin thermostat to the normal mode representation, with 'pile_l' attaching a local langevin thermostat to the centroid mode and 'pile_g' instead attaching a global velocity rescaling thermostat. 'gle' attaches a coloured noise langevin thermostat to the cartesian representation of the momenta, 'nm_gle' attaches a coloured noise langevin thermostat to the normal mode representation of the momenta and a langevin thermostat to the centroid and 'nm_gle_g' attaches a gle thermostat to the normal modes and a svr thermostat to the centroid. 'cl' represents a modified langevin thermostat which compensates for additional white noise from noisy forces or for dissipative effects. 'ffl' is the fast-forward langevin thermostat, in which momenta are flipped back whenever the action of the thermostat changes its direction. 'smart' is a coloured noise langevin thermostat with a pre-defined friction matrix, that samples efficiently a broad range of frequencies around that set by target_timescale; the range grows with the number of additional momenta n_gle, that by default is chosen based on the time step. 'multiple' is a special thermostat mode, in which one can define multiple thermostats _inside_ the thermostat tag.",
             },
         )
     }
@@ -123,8 +123,8 @@ class InputThermoBase(Input):
             InputValue,
             {
                 "dtype": int,
-                "default": 4,
-                "help": "The number of additional momenta of the 'smart' thermostat, between 0 and 9. The frequencies that are sampled efficiently extend for 0.65, 0.88, 1.81, 1.99, 2.49, 2.94, 3.54, 4.57, 5.94 and 7.63 decades on either side of that set by target_timescale, for 0 to 9 momenta. With 0 the thermostat is a white noise langevin equation with friction 2 pi/target_timescale.",
+                "default": -1,
+                "help": "The number of additional momenta of the 'smart' thermostat, between 0 and 9. The frequencies that are sampled efficiently extend for 0.65, 0.88, 1.81, 1.99, 2.49, 2.94, 3.54, 4.57, 5.94 and 7.63 decades on either side of that set by target_timescale, for 0 to 9 momenta. With 0 the thermostat is a white noise langevin equation with friction 2 pi/target_timescale. With the default, -1, the number is the largest for which this range does not include vibrations with a period shorter than 10 time steps of the thermostat, on which it should not act.",
             },
         ),
         "A": (
@@ -223,6 +223,11 @@ class InputThermoBase(Input):
             self.tau.store(thermo.tau)
             self.pile_lambda.store(thermo.pilescale)
             self.pile_centroid_t.store(thermo.pilect)
+        elif type(thermo) is ethermostats.ThermoSmart:
+            self.mode.store("smart")
+            self.target_timescale.store(thermo.target_timescale)
+            self.n_gle.store(thermo.n_gle)
+            self.s.store(thermo.s)
         elif type(thermo) is ethermostats.ThermoGLE:
             self.mode.store("gle")
             self.A.store(thermo.A)
@@ -315,9 +320,9 @@ class InputThermoBase(Input):
                 tau=self.tau.fetch(), flip=self.flip.fetch()
             )
         elif self.mode.fetch() == "smart":
-            # a GLE with a matrix from the library: it is stored as such
-            thermo = ethermostats.ThermoGLE(
-                A=smart_gle_A(self.target_timescale.fetch(), self.n_gle.fetch()),
+            thermo = ethermostats.ThermoSmart(
+                target_timescale=self.target_timescale.fetch(),
+                n_gle=self.n_gle.fetch(),
                 s=self.s.fetch(),
             )
         elif self.mode.fetch() == "":
@@ -362,9 +367,9 @@ class InputThermoBase(Input):
                 raise ValueError(
                     "The target time scale of the smart thermostat must be set to a positive value"
                 )
-            if not 0 <= self.n_gle.fetch() <= SMART_GLE_MAX_N:
+            if not -1 <= self.n_gle.fetch() <= SMART_GLE_MAX_N:
                 raise ValueError(
-                    "The smart thermostat has between 0 and %d additional momenta"
+                    "The smart thermostat has between 0 and %d additional momenta (-1 to choose automatically)"
                     % SMART_GLE_MAX_N
                 )
         if mode in ["gle", "nm_gle", "nm_gle_g"]:

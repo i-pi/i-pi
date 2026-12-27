@@ -20,6 +20,7 @@ from ipi.utils.depend import *
 from ipi.utils.units import *
 from ipi.utils.mathtools import matrix_exp, stab_cholesky, root_herm
 from ipi.utils.prng import Random
+from ipi.utils.smartgle import smart_gle_A, smart_gle_n, SMART_GLE_RANGE
 from ipi.utils.messages import verbosity, warning, info
 from ipi.engine.normalmodes import NormalModes
 
@@ -31,6 +32,7 @@ __all__ = [
     "ThermoPILE_G",
     "ThermoSVR",
     "ThermoGLE",
+    "ThermoSmart",
     "ThermoNMGLE",
     "ThermoNMGLEG",
     "ThermoCL",
@@ -634,6 +636,10 @@ class ThermoGLE(Thermostat):
           freedom, with one row per degree of freedom of the GLE.
     """
 
+    @property
+    def ns(self):
+        return self.A.shape[-1] - 1
+
     def get_T(self):
         """Calculates the matrix for the overall drift of the velocities."""
 
@@ -682,14 +688,18 @@ class ThermoGLE(Thermostat):
 
         if A is None:
             A = xp.eye(1)
-        self.A_ = depend_value(value=xp.asarray(A, copy=True), name="A")
-
-        self.ns = self.A.shape[-1] - 1
+        if isinstance(A, depend_value):
+            # a matrix that is computed from other quantities
+            self.A_ = A
+        else:
+            self.A_ = depend_value(value=xp.asarray(A, copy=True), name="A")
 
         # now, this is tricky. if C is taken from temp, then we want it to be updated
         # as a depend of temp. Otherwise, we want it to be an independent beast.
         if C is None:
-            self.C_ = depend_value(name="C", func=self.get_C, dependencies=[self.temp_])
+            self.C_ = depend_value(
+                name="C", func=self.get_C, dependencies=[self.temp_, self.A_]
+            )
         else:
             self.C_ = depend_value(value=xp.asarray(C, copy=True), name="C")
 
@@ -781,6 +791,127 @@ class ThermoGLE(Thermostat):
 
 
 dproperties(ThermoGLE, ["A", "C", "T", "S", "s"])
+
+
+class ThermoSmart(ThermoGLE):
+    """A generalized Langevin equation thermostat for canonical sampling, with
+    a drift matrix from a library (see `ipi.utils.smartgle`), that samples
+    efficiently a broad range of frequencies around a target one.
+
+    Depend objects:
+       target_timescale: The period of the vibrations that are sampled most
+          efficiently.
+       n_gle: The number of additional momenta, that sets the range of
+          frequencies. If negative, it is the largest for which the range
+          does not extend beyond the frequencies that the time step of the
+          thermostat can describe.
+       A: The drift matrix. Depends on target_timescale, n_gle and dt.
+       s: The momenta, that are drawn again if their number changes.
+    """
+
+    def get_A(self):
+        """Selects the drift matrix from the library."""
+
+        n = smart_gle_n(self.target_timescale, self.dt)
+        if self.n_gle < 0:
+            info(
+                " @ThermoSmart: n_gle=%d additional momenta chosen for a time "
+                "step of %.3e atomic_unit: efficient sampling of periods "
+                "between %.3e and %.3e atomic_unit."
+                % (
+                    n,
+                    self.dt,
+                    self.target_timescale / 10 ** SMART_GLE_RANGE[n],
+                    self.target_timescale * 10 ** SMART_GLE_RANGE[n],
+                ),
+                verbosity.low,
+            )
+        elif self.n_gle > n:
+            warning(
+                "The smart thermostat with n_gle=%d acts on vibrations with a "
+                "period down to %.1e time steps, that the dynamics cannot "
+                "describe: this can degrade the sampling and the conservation "
+                "of energy. n_gle=%d is the largest that avoids it."
+                % (
+                    self.n_gle,
+                    self.target_timescale / 10 ** SMART_GLE_RANGE[self.n_gle] / self.dt,
+                    n,
+                ),
+                verbosity.low,
+            )
+            n = self.n_gle
+        else:
+            n = self.n_gle
+        return xp.asarray(smart_gle_A(self.target_timescale, n))
+
+    def __init__(
+        self, temp=1.0, dt=1.0, target_timescale=1.0, n_gle=-1, ethermo=0.0, s=None
+    ):
+        """Initialises ThermoSmart.
+
+        Args:
+           temp: The simulation temperature. Defaults to 1.0.
+           dt: The time step of the thermostat. Defaults to 1.0.
+           target_timescale: The period of the vibrations that are sampled
+              most efficiently.
+           n_gle: The number of additional momenta, negative to have it
+              chosen based on the time step.
+           ethermo: The initial heat energy transferred to the bath.
+           s: The optional initial momenta, including the auxiliary ones.
+        """
+
+        self.target_timescale_ = depend_value(
+            name="target_timescale", value=target_timescale
+        )
+        self.n_gle_ = depend_value(name="n_gle", value=n_gle)
+        A = depend_value(
+            name="A",
+            func=self.get_A,
+            dependencies=[self.target_timescale_, self.n_gle_],
+        )
+        super(ThermoSmart, self).__init__(temp, dt, A=A, ethermo=ethermo, s=s)
+        ddeps(self.A_, [self.dt_])
+
+    def bind(
+        self,
+        beads=None,
+        atoms=None,
+        pm=None,
+        nm=None,
+        prng=None,
+        fixdof=None,
+        fixcom=None,
+    ):
+        """Binds the appropriate degrees of freedom to the thermostat. The
+        additional momenta are created when they are first used, since their
+        number depends on the time step, that is set afterwards."""
+
+        super(ThermoGLE, self).bind(
+            beads=beads, atoms=atoms, pm=pm, prng=prng, fixdof=fixdof
+        )
+
+    def check_s(self):
+        """Creates the additional momenta, from those of the input if they
+        have the right shape, and draws them again if their number changed
+        (with the time step)."""
+
+        shape = (self.ns + 1, len(self.m))
+        if "s_" not in self.__dict__ or tuple(self.s_.get().shape) != shape:
+            self.bind_s(shape)
+            self._s = np.zeros(0)
+
+    @property
+    def s(self):
+        self.check_s()
+        return ThermoGLE.s.fget(self)
+
+    @s.setter
+    def s(self, value):
+        self.check_s()
+        ThermoGLE.s.fset(self, value)
+
+
+dproperties(ThermoSmart, ["target_timescale", "n_gle"])
 
 
 class ThermoNMGLE(ThermoGLE):

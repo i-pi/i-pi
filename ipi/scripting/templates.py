@@ -233,8 +233,9 @@ def motion_nvt_xml(
     param fixatoms: Optional(list(int)) Indices of atoms that are held fixed
     param target_timescale: Optional(float) The period of the slowest motion
         that should be sampled efficiently, in ASE units. It is the time
-        scale of the 'smart' thermostat (10 ps if not given), and sets the
-        default tau of the local white-noise thermostats.
+        scale of the 'smart' thermostat (10 ps if not given), that covers
+        the frequencies up to those that the time step can describe, and
+        sets the default tau of the local white-noise thermostats.
     """
 
     if thermostat is None:
@@ -253,7 +254,6 @@ def motion_nvt_xml(
         xml_thermostat = f"""
 <thermostat mode='smart'>
     {timescale}
-    <n_gle> 8 </n_gle>
 </thermostat>
 """
     else:

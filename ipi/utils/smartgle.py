@@ -20,7 +20,7 @@ equation with friction omega_s.
 
 import numpy as np
 
-__all__ = ["smart_gle_A", "SMART_GLE_MAX_N"]
+__all__ = ["smart_gle_A", "smart_gle_n", "SMART_GLE_MAX_N", "SMART_GLE_RANGE"]
 
 # Drift matrices in units of omega_s, with rows and columns (p, s_1 .. s_n),
 # indexed by the number of additional momenta
@@ -503,6 +503,21 @@ _SMART_A = [
 ]
 
 SMART_GLE_MAX_N = len(_SMART_A) - 1
+
+
+# Decades on either side of the target frequency that are sampled efficiently,
+# indexed by the number of additional momenta
+SMART_GLE_RANGE = [0.65, 0.88, 1.81, 1.99, 2.49, 2.94, 3.54, 4.57, 5.94, 7.63]
+
+
+def smart_gle_n(target_timescale, timestep):
+    """Returns the largest number of additional momenta for which the range
+    of frequencies sampled efficiently does not include vibrations with a
+    period shorter than ten time steps (of the thermostat), that the dynamics
+    cannot describe."""
+
+    decades = np.log10(target_timescale / (10 * timestep))
+    return max([n for n, d in enumerate(SMART_GLE_RANGE) if d <= decades], default=0)
 
 
 def smart_gle_A(target_timescale, n_gle):

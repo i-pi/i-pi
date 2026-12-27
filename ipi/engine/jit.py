@@ -73,6 +73,7 @@ def unsupported(simulation, system):
         ThermoNMGLEG,
         ThermoPILE_G,
         ThermoPILE_L,
+        ThermoSmart,
         ThermoSVR,
         Thermostat,
     )
@@ -84,12 +85,17 @@ def unsupported(simulation, system):
     if type(motion.integrator) not in integrators:
         return f"the ensemble '{motion.enstype}'"
     thermostats = (Thermostat, ThermoLangevin, ThermoSVR, ThermoPILE_L, ThermoPILE_G)
-    thermostats += (ThermoGLE, ThermoNMGLE, ThermoNMGLEG)
+    thermostats += (ThermoGLE, ThermoSmart, ThermoNMGLE, ThermoNMGLEG)
     if type(motion.thermostat) not in thermostats:
         return f"the thermostat '{type(motion.thermostat).__name__}'"
     if type(motion.barostat) not in (Barostat, BaroBZP, BaroMTK, BaroRGB):
         return f"the barostat '{type(motion.barostat).__name__}'"
-    if type(motion.barostat.thermostat) not in (Thermostat, ThermoLangevin, ThermoGLE):
+    if type(motion.barostat.thermostat) not in (
+        Thermostat,
+        ThermoLangevin,
+        ThermoGLE,
+        ThermoSmart,
+    ):
         name = type(motion.barostat.thermostat).__name__
         return f"the thermostat '{name}' of the barostat"
     if len(motion.fixatoms_dof) > 0:

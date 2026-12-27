@@ -26,14 +26,16 @@ def get_gle_matrices(ipi_input, time_scaling=1.0):
     isimul = InputSimulation()
     isimul.parse(xmlrestart.fields[0][1])
     simul = isimul.fetch()
+    # binds the simulation (also one that is finished), without opening sockets
+    # or outputs, so that the thermostat has its temperature and time step
+    simul.tsteps = max(simul.tsteps, simul.step + 1)
+    simul.bind(read_only=True)
 
     # parses the drift and diffusion matrices of the GLE thermostat.
     ttype = str(type(simul.syslist[0].motion.thermostat).__name__)
-    P = float(simul.syslist[0].init.nbeads)
-    kbT = float(simul.syslist[0].ensemble.temp) * P
-    simul.syslist[0].motion.thermostat.temp = kbT
+    kbT = float(simul.syslist[0].motion.thermostat.temp)
 
-    if ttype == "ThermoGLE":
+    if ttype in ["ThermoGLE", "ThermoSmart"]:
         Ap = simul.syslist[0].motion.thermostat.A * time_scaling
         Cp = simul.syslist[0].motion.thermostat.C / kbT
         Dp = np.dot(Ap, Cp) + np.dot(Cp, Ap.T)
@@ -50,7 +52,7 @@ def get_gle_matrices(ipi_input, time_scaling=1.0):
         Dp = np.dot(Ap, Cp) + np.dot(Cp, Ap.T)
     else:
         raise Exception(
-            "GLE thermostat not found. The allowed thermostats are gle, nm_gle, langevin and pile_l."
+            "GLE thermostat not found. The allowed thermostats are gle, smart, nm_gle, langevin and pile_l."
         )
     return Ap, Cp, Dp
 
