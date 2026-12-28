@@ -125,7 +125,7 @@ class InputThermoBase(Input):
             {
                 "dtype": int,
                 "default": -1,
-                "help": "The range of frequencies that the 'smart' thermostat samples efficiently, as the (integer) number of decades between the lowest and the highest, between 0 and 15. The range is centered, on a logarithmic scale, on the frequency set by target_timescale. The number of additional momenta grows with the range; for the narrowest ones the thermostat is a white noise langevin equation with friction 2 pi/target_timescale. With the default, -1, the range is the widest that does not include vibrations with a period shorter than 10 time steps of the thermostat, on which it should not act.",
+                "help": "The range of frequencies that the 'smart' thermostat samples efficiently, as the (integer) number of decades between the lowest and the highest, between 0 and 15. The range is centered, on a logarithmic scale, on the frequency set by target_timescale. The number of additional momenta grows with the range; for the narrowest ones the thermostat is a white noise langevin equation with friction 2 pi/target_timescale. With the default, -1, the range is the widest that does not include vibrations with a period shorter than 10 steps of the propagator of the thermostat, on which it should not act. This step depends on the splitting of the integrator: it is half of the time step of the dynamics for 'obabo', and the full time step for 'baoab'.",
             },
         ),
         "A": (
