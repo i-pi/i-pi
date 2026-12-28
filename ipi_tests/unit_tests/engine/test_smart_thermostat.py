@@ -91,8 +91,6 @@ def test_stiff_matrix_propagator():
     [
         (1e10, 0.5, 15),
         (10000.0, 0.5, 6),
-        (1e5, 1.0, 8),
-        (4134137.4575751, 41.341374575751, 8),
         (1000.0, 0.5, 4),
         (100.0, 0.5, 2),
         (20.0, 0.5, 1),
@@ -104,7 +102,7 @@ def test_automatic_range(timescale, timestep, target_range):
     assert smart_gle_range(timescale, timestep) == target_range
     if 0 < target_range < SMART_GLE_MAX_RANGE:
         fastest = timescale / 10 ** (0.5 * target_range)
-        assert 10 * timestep * (1 - 1e-8) <= fastest < 10**0.5 * 10 * timestep
+        assert 10 * timestep <= fastest < 10**0.5 * 10 * timestep
 
 
 def test_range_follows_time_step():

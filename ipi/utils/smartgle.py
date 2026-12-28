@@ -1140,8 +1140,7 @@ def smart_gle_range(target_timescale, timestep):
             "must be positive"
         )
     decades = 2 * np.log10(target_timescale / (10 * timestep))
-    # the tolerance keeps a range that ends exactly at ten time steps
-    return int(np.clip(np.floor(decades + 1e-8), 0, SMART_GLE_MAX_RANGE))
+    return int(np.clip(np.floor(decades), 0, SMART_GLE_MAX_RANGE))
 
 
 def smart_gle_A(target_timescale, target_range):
