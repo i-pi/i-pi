@@ -16,8 +16,12 @@ input_xml = simulation_xml(
     ),
     # the default thermostat samples efficiently a broad range of frequencies
     # around that of the motion with a period of `target_timescale`
+    # the potential pulls each atom to the origin, so the centre of mass must
+    # be free to move
     motion=motion_nvt_xml(
-        timestep=0.5 * ase.units.fs, target_timescale=100 * ase.units.fs
+        timestep=0.5 * ase.units.fs,
+        target_timescale=100 * ase.units.fs,
+        fixcom=False,
     ),
     temperature=400,
     prefix="script",

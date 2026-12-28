@@ -29,6 +29,9 @@ sim_eq = InteractiveSimulation(
             timestep=timestep * ase.units.fs,
             thermostat="langevin",
             tau=20 * ase.units.fs,
+            # the potential pulls each atom to the origin, so the centre of
+            # mass must be free to move
+            fixcom=False,
         ),
         temperature=300,
         prefix="vvac-eq",
@@ -74,6 +77,7 @@ sim = InteractiveSimulation(
         motion=motion_nvt_xml(
             timestep=timestep * ase.units.fs,
             target_timescale=1000 * ase.units.fs,
+            fixcom=False,
         ),
         temperature=300,
         prefix="vvac",
