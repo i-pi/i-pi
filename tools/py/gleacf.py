@@ -45,7 +45,7 @@ def gleacf(
             "The drift and covariance matrices have to be provided either through the i-pi xml file or manually. Can not use both forms of input simultaneously. "
         )
     elif path2ixml is not None and path2iA is None:
-        Ap, Cp, Dp = get_gle_matrices(path2ixml, tscale)
+        Ap, Cp, _ = get_gle_matrices(path2ixml, tscale)
     elif path2ixml is None and path2iA is not None:
         Ap = np.loadtxt(path2iA, dtype=float, ndmin=2) * tscale
         Cp = np.loadtxt(path2iC) if path2iC is not None else None
@@ -108,7 +108,7 @@ if __name__ == "__main__":
         "--input_xml",
         type=str,
         default=None,
-        help="The i-PI xml file that contains the Drift (A) and the Covariance (C) matrices as well as the ensemble temperature (T). If a normal mode GLE thermostat is used then only the parameters of the thermostat that acts on the centroid is are used assuming that the spectrum that is to be deconvoluted is computed from the dynamics of the centroid.  The units are interpretted from the file and the A and C matrices are converted to atomic units. The C matrix is further divided by k_B T. If the -time_scaling parameter is provided, the units of A are modified using the scaling factor.",
+        help="The i-PI xml file that defines the thermostat, from which the Drift (A) and the Covariance (C) matrices and the ensemble temperature (T) are obtained. If a normal mode GLE thermostat is used then only the parameters of the thermostat that acts on the centroid is are used assuming that the spectrum that is to be deconvoluted is computed from the dynamics of the centroid.  The units are interpretted from the file and the A and C matrices are converted to atomic units. The C matrix is further divided by k_B T. If the -time_scaling parameter is provided, the units of A are modified using the scaling factor.",
     )
     parser.add_argument(
         "-ia",

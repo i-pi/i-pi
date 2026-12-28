@@ -104,7 +104,8 @@ NM_GLE = f"<thermostat mode='nm_gle'>{NM_GLE_A}</thermostat>"
 NM_GLE_G = f"""<thermostat mode='nm_gle_g'>{NM_GLE_A}<C shape='(4,2,2)' units='kelvin'>
   [ 300, 0, 0, 300, 400, 0, 0, 400, 500, 0, 0, 500, 600, 0, 0, 600 ]</C>
   <tau units='femtosecond'>100</tau></thermostat>"""
-# the number of additional momenta is chosen based on the time step
+# the range of frequencies, and so the number of additional momenta, is chosen
+# based on the time step
 SMART = """<thermostat mode='smart'><target_timescale units='femtosecond'>200
   </target_timescale></thermostat>"""
 FFL = "<thermostat mode='ffl'><tau units='femtosecond'>100</tau></thermostat>"

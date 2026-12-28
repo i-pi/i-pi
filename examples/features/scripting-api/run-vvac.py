@@ -41,8 +41,10 @@ sim_eq.run(2000)
 print(f'# Equilibrated, temperature: {sim_eq.properties("temperature")}')
 
 # The correlation functions are accumulated by these objects, that process
-# the frames in blocks. The second one stores only one frame every 4, which
-# is cheaper but gives a spectrum that covers a smaller range of frequencies
+# the frames in blocks. The first one applies a window to the correlation
+# function, that smooths the spectrum that is deconvoluted below. The second
+# one stores only one frame every 4, which is cheaper but gives a spectrum
+# that covers a smaller range of frequencies
 dt = unit_to_internal("time", "femtosecond", timestep)
 acf_fine = AutocorrelationAccumulator(
     maximum_lag=400,

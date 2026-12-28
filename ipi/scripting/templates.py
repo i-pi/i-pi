@@ -231,11 +231,13 @@ def motion_nvt_xml(
     param fixcom: Optional(bool) Whether the centre of mass is kept fixed.
         If not specified, the i-PI default (True) is used.
     param fixatoms: Optional(list(int)) Indices of atoms that are held fixed
-    param target_timescale: Optional(float) The period of the slowest motion
-        that should be sampled efficiently, in ASE units. It is the time
-        scale of the 'smart' thermostat (10 ps if not given), that covers
-        the frequencies up to those that the time step can describe, and
-        sets the default tau of the local white-noise thermostats.
+    param target_timescale: Optional(float) The period of the motion that
+        is sampled most efficiently, in ASE units. It is the target_timescale
+        of the 'smart' thermostat (10 ps if not given), that samples
+        efficiently a range of frequencies centered on it, as wide as the
+        time step allows, and it sets the default tau of the local
+        white-noise thermostats. Ignored for the global thermostats and if
+        thermostat is an XML block.
     """
 
     if thermostat is None:
@@ -261,7 +263,7 @@ def motion_nvt_xml(
             if thermostat in ["svr", "pile_g"]:
                 tau = 10 * timestep
             elif target_timescale is not None:
-                # the friction of the smart thermostat without additional momenta
+                # the friction 1/tau of the smart thermostat without additional momenta
                 tau = target_timescale / (2 * np.pi)
             else:
                 tau = 1000 * timestep

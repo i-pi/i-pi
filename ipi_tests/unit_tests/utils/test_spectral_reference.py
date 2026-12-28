@@ -72,6 +72,40 @@ def test_frequency_kernel_conserves_weight(ap):
     )
 
 
+@pytest.mark.parametrize("friction", [1e3, 1e5, 1e6])
+def test_frequency_kernel_overdamped(friction):
+    """The kernel is that of a damped oscillator also when the friction is
+    much larger than its frequency."""
+    omega = np.arange(200) * 1.0
+    ap = np.array([[friction]])
+    kernel = gle_frequency_kernel(omega, ap, 2 * ap)
+    assert np.isfinite(kernel).all() and np.all(kernel >= 0)
+    # average over each bin of the spectrum of the oscillator of frequency w0
+    fine = (omega[1:, None] + (np.arange(200) + 0.5) / 200 - 0.5)[:, :, None]
+    w0 = omega[None, None, 1:]
+    spectrum = friction * fine**2 / ((w0**2 - fine**2) ** 2 + (friction * fine) ** 2)
+    np.testing.assert_allclose(
+        kernel[1:, 1:], 2 / np.pi * spectrum.mean(axis=1), rtol=1e-5
+    )
+
+
+def test_spectrum_functions_arguments():
+    """The frequencies can be a list or integers, and a few steps of
+    deconvolution need no stride."""
+    omega = list(range(50))
+    ap = [[2.0]]
+    spectrum = np.exp(-0.5 * ((np.arange(50) - 20) / 3.0) ** 2)
+    convoluted = gle_convolute_spectrum(omega, spectrum, ap)
+    np.testing.assert_allclose(
+        convoluted, gle_convolute_spectrum(np.arange(50.0), spectrum, ap)
+    )
+    result = gle_deconvolute_spectrum(omega, convoluted, ap, steps=3)
+    assert np.isfinite(result).all()
+    np.testing.assert_allclose(
+        gle_deconvolute_spectrum(omega, convoluted, ap, steps=0), convoluted
+    )
+
+
 def test_frequency_kernel_narrow_line_matches_bin_average():
     """A line narrower than the grid spacing: the kernel is the average over
     the bins of the spectrum, here evaluated on a fine grid."""

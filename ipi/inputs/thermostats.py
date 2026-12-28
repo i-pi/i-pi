@@ -40,7 +40,7 @@ class InputThermoBase(Input):
        target_timescale: The period of the vibrations that the smart thermostat
           samples most efficiently.
        target_range: The decades of frequency that the smart thermostat
-          samples efficiently.
+          samples efficiently (-1 to have them chosen based on the time step).
        A: An optional array of floats giving the drift matrix. Defaults to 0.0.
        C: An optional array of floats giving the static covariance matrix.
           Defaults to 0.0.
@@ -125,7 +125,7 @@ class InputThermoBase(Input):
             {
                 "dtype": int,
                 "default": -1,
-                "help": "The range of frequencies that the 'smart' thermostat samples efficiently, as the (integer) number of decades between the lowest and the highest, between 0 and 15. The range is centered, on a logarithmic scale, on the frequency set by target_timescale. The number of additional momenta grows with the range; for the narrowest ones the thermostat is a white noise langevin equation with friction 2 pi/target_timescale. With the default, -1, the range is the widest that does not include vibrations with a period shorter than 10 steps of the propagator of the thermostat, on which it should not act. This step depends on the splitting of the integrator: it is half of the time step of the dynamics for 'obabo', and the full time step for 'baoab'.",
+                "help": "The range of frequencies that the 'smart' thermostat samples efficiently, as the (integer) number of decades between the lowest and the highest, between 0 and 15. The range is centered, on a logarithmic scale, on the frequency set by target_timescale. The number of additional momenta grows with the range; for 0 and 1 there are none, and the thermostat is a white noise langevin equation with friction 2 pi/target_timescale. With the default, -1, the range is the widest that does not include vibrations with a period shorter than 10 steps of the propagator of the thermostat, on which it should not act. This step depends on the splitting of the integrator: it is half of the time step of the dynamics for 'obabo', and the full time step for 'baoab'.",
             },
         ),
         "A": (

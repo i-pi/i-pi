@@ -245,11 +245,14 @@ efficiency for the other modes decreases only with the square root of
 the ratio of the frequencies, over a range centered on the target
 frequency. ``target_range`` is the width of this range, as the integer
 number of decades between the lowest and the highest frequency (up to
-15): wider ranges use more additional momenta. If ``target_range`` is
+15): wider ranges use more additional momenta, and for 0 and 1 the
+thermostat is a white-noise Langevin equation. If ``target_range`` is
 not given, it is the widest for which the range does not include
-vibrations with a period shorter than ten time steps of the thermostat,
-that the dynamics cannot describe: a thermostat that acts on faster
-time scales degrades the sampling and the conservation of energy.
+vibrations with a period shorter than ten time steps of the thermostat
+(half the time step of the dynamics for the default 'obabo' splitting,
+the full one for 'baoab'), that the dynamics cannot describe: a
+thermostat that acts on faster time scales degrades the sampling and
+the conservation of energy.
 
 | **Main contributors:** Michele Ceriotti
 | **Implementation:**

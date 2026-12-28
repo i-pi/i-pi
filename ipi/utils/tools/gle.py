@@ -13,9 +13,14 @@ from ipi.utils.messages import info, verbosity
 
 def get_gle_matrices(ipi_input, time_scaling=1.0):
     """
-    Parses an i-PI XML input file and extracts the appropriate GLE
-    matrices (Ap, Cp, Dp) from the input. It also does so for Langevin
-    dynamics, by taking the tau to determine the friction (app=1/tau)
+    Returns the free-particle matrices (Ap, Cp, Dp) of the thermostat of the
+    first system of an i-PI XML input (or restart) file: the drift matrix
+    times time_scaling, the covariance divided by kT, and
+    Dp = Ap Cp + Cp Ap^T. The simulation is bound, without opening sockets
+    or output files, so that matrices that depend on the temperature or the
+    time step (mode='smart') are those used in the run. For the Langevin
+    thermostats the friction is 1/tau, and for nm_gle the matrices are those
+    of the centroid.
     """
 
     # opens & parses the i-pi input file
@@ -31,7 +36,7 @@ def get_gle_matrices(ipi_input, time_scaling=1.0):
     simul.tsteps = max(simul.tsteps, simul.step + 1)
     simul.bind(read_only=True)
 
-    # parses the drift and diffusion matrices of the GLE thermostat.
+    # reads the drift and covariance matrices from the thermostat
     ttype = str(type(simul.syslist[0].motion.thermostat).__name__)
     kbT = float(simul.syslist[0].motion.thermostat.temp)
 
@@ -119,12 +124,15 @@ def Cqp(omega0, dAqp, dDqp):
 
 
 def gle_frequency_kernel(omega, Ap, Dp):
-    """Given the Cp and Dp matrices for a harmonic oscillator of frequency omega_0,
-    constructs the kernel function that describes the convolution of the velocity
-    velocity autocorrelation function of an oscillator of frequency omega_0.
-    In other terms, given a list of frequencies omega and free-particle GLE
-    matrices Ap and Dp, returns K(w,w') which is the Fourier Transform for
-    the v-v correlation of an oscillator of frequency w evaluated at w'."""
+    """Given an evenly-spaced, increasing grid of frequencies omega and the
+    free-particle GLE matrices Ap and Dp, returns the kernel K[i, j]: the
+    velocity spectrum of a harmonic oscillator of frequency omega[j]
+    thermostatted with the GLE, averaged over the bin of width dw centered on
+    omega[i] and multiplied by dw. Each column sums to the weight of the
+    oscillator that falls within the grid, except that a bin centered on zero
+    frequency is cut there, and so counts its half twice."""
+
+    omega = np.asarray(omega, float)
     dw = abs(omega[1] - omega[0])
     ngrid = len(omega)
     dKer = np.zeros((ngrid, ngrid), float)
@@ -134,20 +142,17 @@ def gle_frequency_kernel(omega, Ap, Dp):
     # frequency), so that lines narrower than the grid spacing keep their weight
     lo = np.clip(omega - 0.5 * dw, 0, None)[:, None]
     hi = (omega + 0.5 * dw)[:, None]
-    y = 0
 
     # outer loop over the physical frequency
-    for omega_0 in omlist:
+    for y, omega_0 in enumerate(omlist):
         # works in "scaled coordinates" to stabilize the machinery for small or large omegas
         dAqp = Aqp(omega_0, Ap) / omega_0
         dDqp = Dqp(omega_0, Dp) / omega_0
         dCqp = Cqp(omega_0, dAqp, dDqp)
 
-        dAqp2 = np.dot(dAqp, dAqp)
-        # diagonalizes dAqp2, so that the spectrum is a sum of terms
-        # c / (w^2 + (omega/omega_0)^2), that are integrated analytically
-        w2, omat = np.linalg.eig(dAqp2)
-        w = np.sqrt(w2.astype(complex))
+        # diagonalizes dAqp, so that the spectrum is a sum of terms
+        # c w / (w^2 + (omega/omega_0)^2), that are integrated analytically
+        w, omat = np.linalg.eig(dAqp)
         oinv = np.linalg.inv(omat)
 
         c = omat[1, :] * np.dot(oinv, dCqp)[:, 1]
@@ -157,7 +162,6 @@ def gle_frequency_kernel(omega, Ap, Dp):
             )
         )
         dKer[:, y] = integral / (hi - lo)[:, 0]
-        y += 1
 
     # rounding can give tiny negative values
     return np.clip(dKer, 0, None) * dw * 2.0 / np.pi
@@ -169,7 +173,7 @@ def isra_deconvolute(omega, y, ker, steps=100, stride=None):
     reconstructs the vibration density of states of a NVE dynamics of the same system"""
 
     if stride is None:
-        stride = steps // 10
+        stride = max(steps // 10, 1)
     f = y.copy()
     CT = ker.T
     CTC = np.dot(ker.T, ker)

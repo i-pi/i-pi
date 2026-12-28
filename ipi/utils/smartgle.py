@@ -1120,10 +1120,25 @@ SMART_GLE_MAX_RANGE = len(_SMART_A) - 1
 
 
 def smart_gle_range(target_timescale, timestep):
-    """Returns the widest range of frequencies, centered on the target one,
-    that does not include vibrations with a period shorter than ten time
-    steps (of the thermostat), that the dynamics cannot describe."""
+    """The widest range of frequencies of the smart thermostat, centered on
+    the target one, that does not include vibrations with a period shorter
+    than ten time steps, that the dynamics cannot describe.
 
+    Args:
+       target_timescale: The period of the modes that are sampled most
+          efficiently.
+       timestep: The time step of the thermostat, in the same units.
+
+    Returns:
+       The range in decades, floor(2 log10(target_timescale/(10 timestep))),
+       as an integer between 0 and SMART_GLE_MAX_RANGE.
+    """
+
+    if target_timescale <= 0 or timestep <= 0:
+        raise ValueError(
+            "The target time scale of the smart thermostat and the time step "
+            "must be positive"
+        )
     decades = 2 * np.log10(target_timescale / (10 * timestep))
     # the tolerance keeps a range that ends exactly at ten time steps
     return int(np.clip(np.floor(decades + 1e-8), 0, SMART_GLE_MAX_RANGE))
@@ -1152,4 +1167,4 @@ def smart_gle_A(target_timescale, target_range):
             "The range of the smart thermostat is between 0 and %d decades"
             % SMART_GLE_MAX_RANGE
         )
-    return np.asarray(_SMART_A[target_range]) * (2 * np.pi / target_timescale)
+    return np.asarray(_SMART_A[int(target_range)]) * (2 * np.pi / target_timescale)

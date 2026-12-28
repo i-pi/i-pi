@@ -6,10 +6,14 @@
 import numpy as np
 import pytest
 
+from ipi.engine.atoms import Atoms
 from ipi.engine.thermostats import ThermoGLE, ThermoSmart
 from ipi.inputs.thermostats import InputThermo
 from ipi.utils.array_backend import to_numpy
 from ipi.utils.io.inputs.io_xml import xml_parse_string
+from ipi.utils.messages import verbosity, VERB_LOW
+from ipi.utils.prng import Random
+from ipi.utils.units import unit_to_internal
 from ipi.scripting import forcefield_xml, motion_nvt_xml, simulation_xml
 from ipi.utils.tools import get_gle_matrices
 from ipi.utils.smartgle import (
@@ -17,6 +21,8 @@ from ipi.utils.smartgle import (
     smart_gle_A,
     smart_gle_range,
 )
+
+FEMTOSECOND = unit_to_internal("time", "femtosecond", 1.0)
 
 
 def fetch_thermostat(xml):
@@ -38,9 +44,11 @@ def test_library_matrix(target_range):
     np.testing.assert_allclose(smart_gle_A(0.5, target_range), 4 * np.pi * A)
 
 
-def test_white_noise_limit():
-    """The narrowest range has friction 2 pi/target_timescale."""
-    np.testing.assert_allclose(smart_gle_A(4.0, 0), [[np.pi / 2]])
+@pytest.mark.parametrize("target_range", [0, 1])
+def test_white_noise_limit(target_range):
+    """The narrowest ranges have no additional momenta, and friction
+    2 pi/target_timescale."""
+    np.testing.assert_allclose(smart_gle_A(4.0, target_range), [[np.pi / 2]])
 
 
 def test_smart_input():
@@ -50,9 +58,8 @@ def test_smart_input():
         "</target_timescale> <target_range> 3 </target_range> </thermostat>"
     )
     assert type(thermostat) is ThermoSmart
-    femtosecond = 41.341374575751
     np.testing.assert_allclose(
-        to_numpy(thermostat.A), smart_gle_A(100 * femtosecond, 3), rtol=1e-7
+        to_numpy(thermostat.A), smart_gle_A(100 * FEMTOSECOND, 3), rtol=1e-7
     )
 
 
@@ -101,6 +108,8 @@ def test_automatic_range(timescale, timestep, target_range):
 
 
 def test_range_follows_time_step():
+    """The automatic range, and the sizes of the matrices, follow the time
+    step; a range that is given does not."""
     thermostat = ThermoSmart(target_timescale=10000.0, dt=0.5)
     np.testing.assert_allclose(to_numpy(thermostat.A), smart_gle_A(10000.0, 6))
     assert to_numpy(thermostat.C).shape == (thermostat.ns + 1,) * 2
@@ -113,6 +122,93 @@ def test_range_follows_time_step():
         np.testing.assert_allclose(
             to_numpy(thermostat.A), smart_gle_A(10000.0, target_range)
         )
+
+
+@pytest.mark.parametrize("arguments", [(-1.0, 1.0), (0.0, 1.0), (1.0, 0.0)])
+def test_range_needs_positive_times(arguments):
+    with pytest.raises(ValueError):
+        smart_gle_range(*arguments)
+    with pytest.raises(ValueError):
+        ThermoSmart(target_timescale=arguments[0], dt=arguments[1]).A
+
+
+def test_wide_range_warning(capsys, monkeypatch):
+    """A range that is given is used also when it is wider than the automatic
+    one, with a warning that names the latter."""
+    monkeypatch.setitem(verbosity.__dict__, "level", VERB_LOW)
+    thermostat = ThermoSmart(target_timescale=10000.0, dt=0.5, target_range=9)
+    np.testing.assert_allclose(to_numpy(thermostat.A), smart_gle_A(10000.0, 9))
+    assert "target_range=6 is the largest" in capsys.readouterr().out
+    thermostat.target_range = 6
+    thermostat.A
+    assert "largest" not in capsys.readouterr().out
+
+
+def bound_thermostat(**options):
+    """A smart thermostat bound to two atoms, as before the integrator sets
+    its time step."""
+    atoms = Atoms(2)
+    atoms.m_[:] = [2, 5]
+    thermostat = ThermoSmart(temp=1e-3, target_timescale=10000.0, **options)
+    thermostat.bind(atoms=atoms, prng=Random(seed=19), fixdof=0)
+    return thermostat
+
+
+def test_input_momenta():
+    """The momenta of the input are used if they have the shape that matches
+    the time step, also if they are read before it is set, and are drawn
+    again otherwise."""
+    ns = len(smart_gle_A(1.0, 4)) - 1
+    s = np.arange((ns + 1) * 6, dtype=float).reshape(ns + 1, 6)
+    thermostat = bound_thermostat(s=s)
+    assert to_numpy(thermostat.s).shape == (len(smart_gle_A(1.0, 6)), 6)
+    thermostat.dt = 5.0
+    np.testing.assert_allclose(to_numpy(thermostat.s), s)
+    thermostat.dt = 1.0
+    assert to_numpy(thermostat.s).shape == (len(smart_gle_A(1.0, 6)), 6)
+    thermostat.dt = 5.0
+    assert not np.allclose(to_numpy(thermostat.s), s)
+
+
+@pytest.mark.parametrize("splitting, steps", [("obabo", 0.5), ("baoab", 1.0)])
+def test_thermostat_time_step(simulation, splitting, steps):
+    """The range follows the time step of the thermostat, that depends on the
+    splitting, also for the thermostats inside a multi thermostat, and a range
+    that is given is kept in the restart."""
+    ase = pytest.importorskip("ase")
+    atoms = ase.Atoms("H2", positions=[[0, 0, 0], [1, 0, 0]], cell=5 * np.eye(3))
+    smart = "<thermostat mode='smart'> <target_timescale units='femtosecond'> %s </target_timescale> %s </thermostat>"
+    xml = simulation_xml(
+        structures=atoms,
+        forcefield=forcefield_xml(
+            name="harmonic", mode="direct", pes="harmonic", parameters="{k1:1e-3}"
+        ),
+        motion=motion_nvt_xml(
+            timestep=1.0 * ase.units.fs,
+            thermostat="<thermostat mode='multi'> %s %s </thermostat>"
+            % (smart % (2000, ""), smart % (100, "<target_range> 2 </target_range>")),
+            fixcom=False,
+        ),
+        temperature=300,
+    ).replace('<dynamics mode="nvt">', f'<dynamics mode="nvt" splitting="{splitting}">')
+    assert splitting in xml
+    with simulation(xml) as sim:
+        sim.run(2)
+        automatic, given = sim.syslist[0].motion.thermostat.tlist
+        np.testing.assert_allclose(automatic.dt, steps * FEMTOSECOND)
+        expected = smart_gle_range(2000.0, steps)
+        np.testing.assert_allclose(
+            to_numpy(automatic.A), smart_gle_A(2000 * FEMTOSECOND, expected), rtol=1e-7
+        )
+        assert to_numpy(automatic.s).shape == (automatic.ns + 1, 6)
+        np.testing.assert_allclose(
+            to_numpy(given.A), smart_gle_A(100 * FEMTOSECOND, 2), rtol=1e-7
+        )
+        restart = open("RESTART").read()
+    assert restart.count("<target_range>") == 1
+    with simulation(restart) as sim:
+        automatic, given = sim.syslist[0].motion.thermostat.tlist
+        assert automatic.target_range == -1 and given.target_range == 2
 
 
 def test_smart_simulation(simulation):
@@ -163,8 +259,7 @@ def test_get_gle_matrices(tmp_path, monkeypatch):
     )
     (tmp_path / "input.xml").write_text(xml)
     A, C, D = get_gle_matrices("input.xml")
-    femtosecond = 41.341374575751
-    assert smart_gle_range(1e4 * femtosecond, 2 * femtosecond) == 5
-    np.testing.assert_allclose(A, smart_gle_A(1e4 * femtosecond, 5), rtol=1e-7)
+    assert smart_gle_range(1e4 * FEMTOSECOND, 2 * FEMTOSECOND) == 5
+    np.testing.assert_allclose(A, smart_gle_A(1e4 * FEMTOSECOND, 5), rtol=1e-7)
     np.testing.assert_allclose(C, np.eye(len(A)))
     np.testing.assert_allclose(D, A + A.T)

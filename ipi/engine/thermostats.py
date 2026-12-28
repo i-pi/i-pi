@@ -638,13 +638,16 @@ class ThermoGLE(Thermostat):
 
     @property
     def ns(self):
+        """The number of additional momenta, from the size of the drift matrix."""
+
         return self.A.shape[-1] - 1
 
     def get_T(self):
         """Calculates the matrix for the overall drift of the velocities."""
 
         M = -self.dt * self.A
-        # a matrix with a large norm is halved until the Taylor series converges
+        # halves the matrix at least 10 times, and until its norm is below
+        # one, so that the Taylor series converges
         norm = float(xp.max(xp.sum(xp.abs(M), axis=-1)))
         return matrix_exp(M, nsquare=max(10, math.ceil(math.log2(max(norm, 1.0)))))
 
@@ -670,8 +673,8 @@ class ThermoGLE(Thermostat):
         Args:
            temp: The simulation temperature. Defaults to 1.0.
            dt: The simulation time step. Defaults to 1.0.
-           A: An optional matrix giving the drift matrix. Defaults to a single
-              value of 1.0.
+           A: An optional drift matrix, or a depend_value that computes it.
+              Defaults to a single value of 1.0.
            C: An optional matrix giving the covariance matrix. Defaults to an
               identity matrix times temperature with the same dimensions as the
               total number of degrees of freedom in the system.
@@ -802,19 +805,24 @@ class ThermoSmart(ThermoGLE):
        target_timescale: The period of the vibrations that are sampled most
           efficiently.
        target_range: The decades of frequency, centered on the target one,
-          that are sampled efficiently. If negative, it is the widest range
-          that does not extend beyond the frequencies that the time step of
-          the thermostat can describe.
+          that are sampled efficiently: 0 and 1 give a white-noise Langevin
+          equation. If negative, it is the widest range that does not include
+          vibrations with a period shorter than ten time steps of the
+          thermostat.
        A: The drift matrix. Depends on target_timescale, target_range and dt.
        s: The momenta, that are drawn again if their number changes.
     """
 
     def get_A(self):
-        """Selects the drift matrix from the library."""
+        """Selects the drift matrix from the library, for target_range or, if
+        it is negative, for the widest range that the time step allows. Warns
+        if target_range extends to vibrations that the time step cannot
+        describe."""
 
-        decades = smart_gle_range(self.target_timescale, self.dt)
+        widest = smart_gle_range(self.target_timescale, self.dt)
+        decades = widest if self.target_range < 0 else self.target_range
+        A = smart_gle_A(self.target_timescale, decades)
         if self.target_range < 0:
-            A = smart_gle_A(self.target_timescale, decades)
             info(
                 " @ThermoSmart: target_range=%d (%d additional momenta) chosen "
                 "for a time step of %.3e atomic_unit: efficient sampling of "
@@ -828,8 +836,7 @@ class ThermoSmart(ThermoGLE):
                 ),
                 verbosity.low,
             )
-            return xp.asarray(A)
-        if self.target_range > decades:
+        elif decades > widest:
             warning(
                 "The smart thermostat with target_range=%d acts on vibrations "
                 "with a period down to %.1e time steps, that the dynamics "
@@ -837,13 +844,13 @@ class ThermoSmart(ThermoGLE):
                 "conservation of energy. target_range=%d is the largest that "
                 "avoids it."
                 % (
-                    self.target_range,
-                    self.target_timescale / 10 ** (0.5 * self.target_range) / self.dt,
                     decades,
+                    self.target_timescale / 10 ** (0.5 * decades) / self.dt,
+                    widest,
                 ),
                 verbosity.low,
             )
-        return xp.asarray(smart_gle_A(self.target_timescale, self.target_range))
+        return xp.asarray(A)
 
     def __init__(
         self,
@@ -878,6 +885,7 @@ class ThermoSmart(ThermoGLE):
             dependencies=[self.target_timescale_, self.target_range_],
         )
         super(ThermoSmart, self).__init__(temp, dt, A=A, ethermo=ethermo, s=s)
+        # the time step is created by the base class
         ddeps(self.A_, [self.dt_])
 
     def bind(
@@ -906,7 +914,9 @@ class ThermoSmart(ThermoGLE):
         shape = (self.ns + 1, len(self.m))
         if "s_" not in self.__dict__ or tuple(self.s_.get().shape) != shape:
             self.bind_s(shape)
-            self._s = np.zeros(0)
+            # the momenta of the input are used only once
+            if tuple(np.shape(self._s)) == shape:
+                self._s = np.zeros(0)
 
     @property
     def s(self):
