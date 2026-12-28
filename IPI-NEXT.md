@@ -254,6 +254,9 @@ or because they were approved explicitly:
   the spectrum over the bin, so the weight of each oscillator is conserved for any line width. The error
   printed by `isra_deconvolute` was that of the transposed kernel. `ipi.utils.tools.gle_convolute_spectrum`
   and `gle_deconvolute_spectrum` take a spectrum and the drift matrix, and are what the tool calls.
+- `get_gle_matrices` binds the simulation described by the input (without opening sockets or output files)
+  and reads the matrices from the thermostat, so it also handles `mode='smart'`, whose matrix depends on the
+  time step, and restart files, for which the covariance was not a number.
 - `InteractiveSimulation` takes a `step_callback` function, called with the simulation before the first
   step and after each step and its outputs (`examples/features/scripting-api/run-vvac.py` uses it to
   accumulate the velocity correlation function during the run).

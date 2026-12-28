@@ -102,7 +102,7 @@ def test_motion_nvt_xml_defaults_to_smart():
     assert 'mode="nvt"' in xml
     assert "mode='smart'" in xml
     assert "<target_timescale units='picosecond'> 10 </target_timescale>" in xml
-    assert "n_gle" not in xml
+    assert "target_range" not in xml
     assert "0.5" in xml  # timestep
     _parse(xml)
 

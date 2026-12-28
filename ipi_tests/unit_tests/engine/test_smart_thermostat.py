@@ -13,10 +13,9 @@ from ipi.utils.io.inputs.io_xml import xml_parse_string
 from ipi.scripting import forcefield_xml, motion_nvt_xml, simulation_xml
 from ipi.utils.tools import get_gle_matrices
 from ipi.utils.smartgle import (
-    SMART_GLE_MAX_N,
-    SMART_GLE_RANGE,
+    SMART_GLE_MAX_RANGE,
     smart_gle_A,
-    smart_gle_n,
+    smart_gle_range,
 )
 
 
@@ -27,20 +26,20 @@ def fetch_thermostat(xml):
     return input_thermo.fetch()
 
 
-@pytest.mark.parametrize("n_gle", range(SMART_GLE_MAX_N + 1))
-def test_library_matrix(n_gle):
+@pytest.mark.parametrize("target_range", range(SMART_GLE_MAX_RANGE + 1))
+def test_library_matrix(target_range):
     """Each matrix defines a stable GLE that samples the canonical ensemble."""
-    A = smart_gle_A(2 * np.pi, n_gle)
-    assert A.shape == (n_gle + 1, n_gle + 1)
+    A = smart_gle_A(2 * np.pi, target_range)
+    assert A.shape[0] == A.shape[1]
     assert np.linalg.eigvals(A).real.min() > 0
     # the diffusion matrix B B^T = A + A^T must be positive semi-definite
     eigenvalues = np.linalg.eigvalsh(A + A.T)
     assert eigenvalues.min() > -1e-12 * eigenvalues.max()
-    np.testing.assert_allclose(smart_gle_A(0.5, n_gle), 4 * np.pi * A)
+    np.testing.assert_allclose(smart_gle_A(0.5, target_range), 4 * np.pi * A)
 
 
 def test_white_noise_limit():
-    """Without additional momenta the friction is 2 pi/target_timescale."""
+    """The narrowest range has friction 2 pi/target_timescale."""
     np.testing.assert_allclose(smart_gle_A(4.0, 0), [[np.pi / 2]])
 
 
@@ -48,7 +47,7 @@ def test_smart_input():
     """mode='smart' creates a thermostat with the matrix of the library."""
     thermostat = fetch_thermostat(
         "<thermostat mode='smart'> <target_timescale units='femtosecond'> 100 "
-        "</target_timescale> <n_gle> 3 </n_gle> </thermostat>"
+        "</target_timescale> <target_range> 3 </target_range> </thermostat>"
     )
     assert type(thermostat) is ThermoSmart
     femtosecond = 41.341374575751
@@ -60,9 +59,9 @@ def test_smart_input():
 @pytest.mark.parametrize(
     "fields",
     [
-        "<n_gle> 3 </n_gle>",
-        "<target_timescale> 10 </target_timescale> <n_gle> 10 </n_gle>",
-        "<target_timescale> 10 </target_timescale> <n_gle> -2 </n_gle>",
+        "<target_range> 3 </target_range>",
+        "<target_timescale> 10 </target_timescale> <target_range> 16 </target_range>",
+        "<target_timescale> 10 </target_timescale> <target_range> -2 </target_range>",
     ],
 )
 def test_invalid_input(fields):
@@ -74,39 +73,46 @@ def test_invalid_input(fields):
 def test_stiff_matrix_propagator():
     """The propagator of the widest matrix is finite and contracting also for
     a time step that is not small compared with the target time scale."""
-    thermostat = ThermoGLE(A=smart_gle_A(20.0, SMART_GLE_MAX_N), temp=1.0, dt=1.0)
+    thermostat = ThermoGLE(A=smart_gle_A(20.0, SMART_GLE_MAX_RANGE), temp=1.0, dt=1.0)
     T = to_numpy(thermostat.T)
     assert np.isfinite(T).all() and np.linalg.norm(T, 2) <= 1 + 1e-9
     assert np.isfinite(to_numpy(thermostat.S)).all()
 
 
 @pytest.mark.parametrize(
-    "timescale, timestep, n_gle",
+    "timescale, timestep, target_range",
     [
-        (10000.0, 0.5, 5),
-        (1000.0, 0.5, 3),
-        (100.0, 0.5, 1),
-        (20.0, 0.5, 0),
+        (1e10, 0.5, 15),
+        (10000.0, 0.5, 6),
+        (1e5, 1.0, 8),
+        (4134137.4575751, 41.341374575751, 8),
+        (1000.0, 0.5, 4),
+        (100.0, 0.5, 2),
+        (20.0, 0.5, 1),
         (1.0, 1.0, 0),
     ],
 )
-def test_automatic_n_gle(timescale, timestep, n_gle):
-    """The largest matrix whose range stops before a period of 10 time steps."""
-    assert smart_gle_n(timescale, timestep) == n_gle
-    assert SMART_GLE_RANGE[n_gle] <= max(np.log10(timescale / (10 * timestep)), 0.65)
+def test_automatic_range(timescale, timestep, target_range):
+    """The widest range that stops before a period of 10 time steps."""
+    assert smart_gle_range(timescale, timestep) == target_range
+    if 0 < target_range < SMART_GLE_MAX_RANGE:
+        fastest = timescale / 10 ** (0.5 * target_range)
+        assert 10 * timestep * (1 - 1e-8) <= fastest < 10**0.5 * 10 * timestep
 
 
-def test_n_gle_follows_time_step():
+def test_range_follows_time_step():
     thermostat = ThermoSmart(target_timescale=10000.0, dt=0.5)
-    assert thermostat.ns == 5
-    np.testing.assert_allclose(to_numpy(thermostat.A), smart_gle_A(10000.0, 5))
-    assert to_numpy(thermostat.C).shape == (6, 6)
+    np.testing.assert_allclose(to_numpy(thermostat.A), smart_gle_A(10000.0, 6))
+    assert to_numpy(thermostat.C).shape == (thermostat.ns + 1,) * 2
     thermostat.dt = 5.0
-    assert thermostat.ns == 3 and to_numpy(thermostat.T).shape == (4, 4)
+    np.testing.assert_allclose(to_numpy(thermostat.A), smart_gle_A(10000.0, 4))
+    assert to_numpy(thermostat.T).shape == (thermostat.ns + 1,) * 2
     # an explicit value is not changed
-    for n_gle in [7, 0]:
-        thermostat.n_gle = n_gle
-        assert thermostat.ns == n_gle
+    for target_range in [12, 0]:
+        thermostat.target_range = target_range
+        np.testing.assert_allclose(
+            to_numpy(thermostat.A), smart_gle_A(10000.0, target_range)
+        )
 
 
 def test_smart_simulation(simulation):
@@ -124,19 +130,23 @@ def test_smart_simulation(simulation):
     )
     with simulation(xml) as sim:
         thermostat = sim.syslist[0].motion.thermostat
-        assert type(thermostat) is ThermoSmart and thermostat.ns == 5
+        assert type(thermostat) is ThermoSmart
+        ns = len(smart_gle_A(1.0, 6)) - 1
+        assert thermostat.ns == ns
         sim.run(2)
-        assert to_numpy(thermostat.s).shape == (6, 6)
+        assert to_numpy(thermostat.s).shape == (ns + 1, 6)
         sim.syslist[0].motion.dt = sim.syslist[0].motion.dt * 10
         sim.run(2)
-        assert thermostat.ns == 3 and to_numpy(thermostat.s).shape == (4, 6)
+        assert len(smart_gle_A(1.0, 4)) - 1 < ns
+        ns = len(smart_gle_A(1.0, 4)) - 1
+        assert thermostat.ns == ns and to_numpy(thermostat.s).shape == (ns + 1, 6)
         restart = open("RESTART").read()
-    assert "mode='smart'" in restart and "<n_gle>" not in restart
+    assert "mode='smart'" in restart and "<target_range>" not in restart
     with simulation(restart) as sim:
         thermostat = sim.syslist[0].motion.thermostat
-        assert type(thermostat) is ThermoSmart and thermostat.n_gle == -1
+        assert type(thermostat) is ThermoSmart and thermostat.target_range == -1
         sim.run(1)
-        assert to_numpy(thermostat.s).shape == (4, 6)
+        assert to_numpy(thermostat.s).shape == (ns + 1, 6)
 
 
 def test_get_gle_matrices(tmp_path, monkeypatch):
@@ -154,7 +164,7 @@ def test_get_gle_matrices(tmp_path, monkeypatch):
     (tmp_path / "input.xml").write_text(xml)
     A, C, D = get_gle_matrices("input.xml")
     femtosecond = 41.341374575751
-    assert smart_gle_n(1e4 * femtosecond, 2 * femtosecond) == 4
-    np.testing.assert_allclose(A, smart_gle_A(1e4 * femtosecond, 4), rtol=1e-7)
-    np.testing.assert_allclose(C, np.eye(5))
+    assert smart_gle_range(1e4 * femtosecond, 2 * femtosecond) == 5
+    np.testing.assert_allclose(A, smart_gle_A(1e4 * femtosecond, 5), rtol=1e-7)
+    np.testing.assert_allclose(C, np.eye(len(A)))
     np.testing.assert_allclose(D, A + A.T)

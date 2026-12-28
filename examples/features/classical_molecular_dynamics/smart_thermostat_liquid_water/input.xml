@@ -25,7 +25,7 @@
         <timestep units='femtosecond'> 0.5 </timestep>
         <!-- a GLE that samples best the modes with a period of 1 ps, and
              efficiently a range of frequencies on either side, that is chosen
-             based on the time step (or set with n_gle) -->
+             based on the time step (or set with target_range) -->
         <thermostat mode='smart'>
           <target_timescale units='picosecond'> 1 </target_timescale>
         </thermostat>

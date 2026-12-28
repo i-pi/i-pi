@@ -20,7 +20,7 @@ from ipi.utils.depend import *
 from ipi.utils.units import *
 from ipi.utils.mathtools import matrix_exp, stab_cholesky, root_herm
 from ipi.utils.prng import Random
-from ipi.utils.smartgle import smart_gle_A, smart_gle_n, SMART_GLE_RANGE
+from ipi.utils.smartgle import smart_gle_A, smart_gle_range
 from ipi.utils.messages import verbosity, warning, info
 from ipi.engine.normalmodes import NormalModes
 
@@ -801,51 +801,58 @@ class ThermoSmart(ThermoGLE):
     Depend objects:
        target_timescale: The period of the vibrations that are sampled most
           efficiently.
-       n_gle: The number of additional momenta, that sets the range of
-          frequencies. If negative, it is the largest for which the range
-          does not extend beyond the frequencies that the time step of the
-          thermostat can describe.
-       A: The drift matrix. Depends on target_timescale, n_gle and dt.
+       target_range: The decades of frequency, centered on the target one,
+          that are sampled efficiently. If negative, it is the widest range
+          that does not extend beyond the frequencies that the time step of
+          the thermostat can describe.
+       A: The drift matrix. Depends on target_timescale, target_range and dt.
        s: The momenta, that are drawn again if their number changes.
     """
 
     def get_A(self):
         """Selects the drift matrix from the library."""
 
-        n = smart_gle_n(self.target_timescale, self.dt)
-        if self.n_gle < 0:
+        decades = smart_gle_range(self.target_timescale, self.dt)
+        if self.target_range < 0:
+            A = smart_gle_A(self.target_timescale, decades)
             info(
-                " @ThermoSmart: n_gle=%d additional momenta chosen for a time "
-                "step of %.3e atomic_unit: efficient sampling of periods "
-                "between %.3e and %.3e atomic_unit."
+                " @ThermoSmart: target_range=%d (%d additional momenta) chosen "
+                "for a time step of %.3e atomic_unit: efficient sampling of "
+                "periods between %.3e and %.3e atomic_unit."
                 % (
-                    n,
+                    decades,
+                    len(A) - 1,
                     self.dt,
-                    self.target_timescale / 10 ** SMART_GLE_RANGE[n],
-                    self.target_timescale * 10 ** SMART_GLE_RANGE[n],
+                    self.target_timescale / 10 ** (0.5 * decades),
+                    self.target_timescale * 10 ** (0.5 * decades),
                 ),
                 verbosity.low,
             )
-        elif self.n_gle > n:
+            return xp.asarray(A)
+        if self.target_range > decades:
             warning(
-                "The smart thermostat with n_gle=%d acts on vibrations with a "
-                "period down to %.1e time steps, that the dynamics cannot "
-                "describe: this can degrade the sampling and the conservation "
-                "of energy. n_gle=%d is the largest that avoids it."
+                "The smart thermostat with target_range=%d acts on vibrations "
+                "with a period down to %.1e time steps, that the dynamics "
+                "cannot describe: this can degrade the sampling and the "
+                "conservation of energy. target_range=%d is the largest that "
+                "avoids it."
                 % (
-                    self.n_gle,
-                    self.target_timescale / 10 ** SMART_GLE_RANGE[self.n_gle] / self.dt,
-                    n,
+                    self.target_range,
+                    self.target_timescale / 10 ** (0.5 * self.target_range) / self.dt,
+                    decades,
                 ),
                 verbosity.low,
             )
-            n = self.n_gle
-        else:
-            n = self.n_gle
-        return xp.asarray(smart_gle_A(self.target_timescale, n))
+        return xp.asarray(smart_gle_A(self.target_timescale, self.target_range))
 
     def __init__(
-        self, temp=1.0, dt=1.0, target_timescale=1.0, n_gle=-1, ethermo=0.0, s=None
+        self,
+        temp=1.0,
+        dt=1.0,
+        target_timescale=1.0,
+        target_range=-1,
+        ethermo=0.0,
+        s=None,
     ):
         """Initialises ThermoSmart.
 
@@ -854,8 +861,9 @@ class ThermoSmart(ThermoGLE):
            dt: The time step of the thermostat. Defaults to 1.0.
            target_timescale: The period of the vibrations that are sampled
               most efficiently.
-           n_gle: The number of additional momenta, negative to have it
-              chosen based on the time step.
+           target_range: The decades of frequency that are sampled
+              efficiently, negative to have them chosen based on the time
+              step.
            ethermo: The initial heat energy transferred to the bath.
            s: The optional initial momenta, including the auxiliary ones.
         """
@@ -863,11 +871,11 @@ class ThermoSmart(ThermoGLE):
         self.target_timescale_ = depend_value(
             name="target_timescale", value=target_timescale
         )
-        self.n_gle_ = depend_value(name="n_gle", value=n_gle)
+        self.target_range_ = depend_value(name="target_range", value=target_range)
         A = depend_value(
             name="A",
             func=self.get_A,
-            dependencies=[self.target_timescale_, self.n_gle_],
+            dependencies=[self.target_timescale_, self.target_range_],
         )
         super(ThermoSmart, self).__init__(temp, dt, A=A, ethermo=ethermo, s=s)
         ddeps(self.A_, [self.dt_])
@@ -911,7 +919,7 @@ class ThermoSmart(ThermoGLE):
         ThermoGLE.s.fset(self, value)
 
 
-dproperties(ThermoSmart, ["target_timescale", "n_gle"])
+dproperties(ThermoSmart, ["target_timescale", "target_range"])
 
 
 class ThermoNMGLE(ThermoGLE):

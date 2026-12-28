@@ -242,13 +242,14 @@ For canonical sampling, ``<thermostat mode='smart'>`` selects a
 pre-defined friction matrix from two parameters. ``target_timescale``
 is the period of the motion that is sampled most efficiently, and the
 efficiency for the other modes decreases only with the square root of
-the ratio of the frequencies, over a range that grows with the number
-``n_gle`` of additional momenta (from 0.65 decades on either side of the
-target frequency without additional momenta, to 2.5 decades with 4 and
-7.6 with 9). If ``n_gle`` is not given, it is the largest for which this
-range does not include vibrations with a period shorter than ten time
-steps of the thermostat, that the dynamics cannot describe: a thermostat that acts on
-faster time scales degrades the sampling and the conservation of energy.
+the ratio of the frequencies, over a range centered on the target
+frequency. ``target_range`` is the width of this range, as the integer
+number of decades between the lowest and the highest frequency (up to
+15): wider ranges use more additional momenta. If ``target_range`` is
+not given, it is the widest for which the range does not include
+vibrations with a period shorter than ten time steps of the thermostat,
+that the dynamics cannot describe: a thermostat that acts on faster
+time scales degrades the sampling and the conservation of energy.
 
 | **Main contributors:** Michele Ceriotti
 | **Implementation:**
