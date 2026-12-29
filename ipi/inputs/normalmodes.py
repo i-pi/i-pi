@@ -13,7 +13,7 @@ from ipi.engine.normalmodes import *
 from ipi.utils.inputvalue import *
 from ipi.utils.units import *
 
-__all__ = ["InputNormalModes", "InputNMFrequencies", "InputBosons"]
+__all__ = ["InputNormalModes", "InputNMFrequencies", "InputGauge", "InputBosons"]
 
 
 class InputNMFrequencies(InputArray):
@@ -83,6 +83,57 @@ and the isotope-fractionation and Suzuki-Chin estimators.
 
         super(InputNMFrequencies, self).check()
         return (self.style.fetch(), super(InputNMFrequencies, self).fetch())
+
+
+class InputGauge(InputArray):
+    """Storage class for the gauge fields on the normal modes."""
+
+    attribs = copy(InputArray.attribs)
+    attribs["style"] = (
+        InputAttribute,
+        {
+            "dtype": str,
+            "default": "uniform",
+            "help": """
+Specifies how the strengths Gamma_k of the fields are given, where k numbers the pairs of
+degenerate normal modes, k and nbeads-k with 1 <= k < nbeads/2.
+'uniform' takes one value Gamma, and sets Gamma_k = k Gamma.
+'manual' takes one value for each pair, in order of increasing k.
+""",
+            "options": ["uniform", "manual"],
+        },
+    )
+
+    default_label = "GAUGE"
+    default_help = "Gauge fields on the degenerate pairs of internal normal modes of the ring polymers, for gyro-gauge RPMD [based on the gauge RPMD of Geuther and Richardson, arXiv:2612.29098]. They change the frequencies of these modes, so that they do not match those of the vibrations of the molecule: such a match splits the peaks of the molecule in RPMD spectra. The field Gamma_k adds the forces 2 Gamma_k p' and -2 Gamma_k p to the modes k and nbeads-k, of momenta p and p'. They are perpendicular to the velocity of the pair and do no work: they change the dynamics, but not the energy or the canonical distribution. Gamma_k is an angular frequency: with the field, the motion of a pair of frequency omega_k is the sum of two rotations of frequencies s_k + Gamma_k and s_k - Gamma_k, where s_k = sqrt(omega_k^2 + Gamma_k^2). Changing the sign of all the fields has no effect on averages or spectra, but their relative signs matter for spectra. The momenta are mass times velocity, as without field. Requires the 'rpmd' frequencies, the 'exact' or 'cayley' propagator, and closed paths of distinguishable particles. With the 'exact' propagator, the time step must be well below pi / (s_k + abs(Gamma_k)) for all the pairs, or the energy of the fast modes grows without limit. The 'cayley' one does not have this problem, and is recommended for strong fields. GLE thermostats with an explicit C, such as PIGLET, are fitted without field and should not be used with it."
+
+    def __init__(self, help=None, default=None):
+        """Initializes InputGauge.
+
+        Args:
+           help: A help string.
+           default: A default value, as a tuple (mode, strengths).
+        """
+
+        super(InputGauge, self).__init__(
+            help=help, default=default, dtype=float, dimension="frequency"
+        )
+
+    def store(self, gauge):
+        """Stores the gauge fields.
+
+        Args:
+            gauge: A tuple containing a string and an array, (mode, strengths).
+        """
+
+        mode, strengths = gauge
+        super(InputGauge, self).store(strengths)
+        self.style.store(mode)
+
+    def fetch(self):
+        """Returns the gauge fields as a tuple (mode, strengths)."""
+
+        return (self.style.fetch(), super(InputGauge, self).fetch())
 
 
 class InputBosons(InputArray):
@@ -166,7 +217,7 @@ class InputNormalModes(Input):
             {
                 "dtype": str,
                 "default": "exact",
-                "help": "How to propagate the free ring polymer dynamics. Cayley transform is not exact but is strongly stable and avoid potential resonance issues. A bab scheme performs numerical verlet type propagation. All three options work for distinguishable particles. Only the bab propagator can be used with bosonic particles.",
+                "help": "How to propagate the free ring polymer dynamics. Cayley transform is not exact but is strongly stable and avoid potential resonance issues. A bab scheme performs numerical verlet type propagation. All three options work for distinguishable particles. Only the bab propagator can be used with bosonic particles. Gauge fields can be used with the exact and the Cayley propagators, and the latter is recommended for strong fields.",
                 "options": ["exact", "cayley", "bab"],
             },
         ),
@@ -196,6 +247,13 @@ class InputNormalModes(Input):
             {
                 "default": ("rpmd", np.zeros(0)),
                 "help": "Specifies normal mode frequencies for closed and open paths.",
+            },
+        ),
+        "gauge": (
+            InputGauge,
+            {
+                "default": ("uniform", np.zeros(0)),
+                "help": "Gauge fields that couple the degenerate pairs of internal normal modes (gyro-gauge RPMD). None by default.",
             },
         ),
         "open_paths": (
@@ -232,6 +290,7 @@ class InputNormalModes(Input):
         self.fft_threads.store(nm.fft_threads)
         self.fft_float32.store(nm.fft_float32)
         self.frequencies.store((nm.mode, nm.nm_freqs))
+        self.gauge.store((nm.gauge_mode, nm.gauge))
         self.propagator.store(nm.propagator)
         self.open_paths.store(nm.open_paths)
         self.bosons.store(nm.bosons)
@@ -239,6 +298,7 @@ class InputNormalModes(Input):
 
     def fetch(self):
         mode, freqs = self.frequencies.fetch()
+        gauge_mode, gauge = self.gauge.fetch()
         return NormalModes(
             mode,
             self.transform.fetch(),
@@ -249,4 +309,6 @@ class InputNormalModes(Input):
             nmts=self.nmts.fetch(),
             fft_threads=self.fft_threads.fetch(),
             fft_float32=self.fft_float32.fetch(),
+            gauge_mode=gauge_mode,
+            gauge=gauge,
         )

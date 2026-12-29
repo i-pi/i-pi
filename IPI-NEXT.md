@@ -527,6 +527,21 @@ bugs pass, and are no longer marked.
   (`tau`), the momentum `p` its shape for each mode, the ensemble `stress` its sign, and the dynamics modes the
   barostats they take.
 
+### Gauge fields on the normal modes (gyro-gauge RPMD)
+
+- New: `<gauge>` in `<normal_modes>` sets gauge fields on the degenerate pairs (k, nbeads-k) of internal modes, that
+  shift their frequencies in RPMD spectra: Gamma_k = k Gamma (`style='uniform'`, gauge RPMD, Geuther and Richardson,
+  arXiv:2612.29098), or one value for each pair (`style='manual'`). The propagator of the free ring polymer stays exact:
+  `prop_pq` holds the part that acts on the mode itself, and `prop_gauge` the part that acts on its partner.
+- The dynamics are written with the kinetic momenta (mass times velocity) rather than the canonical ones of the
+  paper: the trajectories are the same, and the thermostats, the estimators, the conserved quantity and the
+  checkpoints need no change.
+- Without fields, or if they are all zero, the free step is the same as before (bit-identical). Fields require
+  the `rpmd` frequencies and the `exact` propagator, and are refused with open paths and bosons.
+- Tests: `engine/test_gyro_gauge_rpmd.py` (exact solution of the free motion, trajectories of the canonical
+  Hamiltonian, conserved energy, symmetry, restarts, refused inputs), the case `pimd_gyro_gauge` of the tests of the
+  backends and of `--jit`, and the regression test `GYRO_GAUGE_RPMD/double_well`.
+
 ## Status and work left
 
 ### Pre-existing bugs found and not fixed (need a decision)

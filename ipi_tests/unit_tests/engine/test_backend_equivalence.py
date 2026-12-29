@@ -150,6 +150,7 @@ def test_jax_refuses_unsupported_motion(multi, simulation):
         "pimd_nvt",
         "pimd_pile_g",
         "pimd_open",
+        "pimd_gyro_gauge",
         "pimd_npt",
         "npt_flexible",
     ],

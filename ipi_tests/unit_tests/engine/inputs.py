@@ -171,6 +171,15 @@ CASES = {
         "",
         {"system": "<normal_modes><open_paths>[0, 2]</open_paths></normal_modes>"},
     ),
+    "pimd_gyro_gauge": (
+        4,
+        "nvt",
+        PILE_L,
+        "",
+        {
+            "system": "<normal_modes><gauge units='inversecm'>[500]</gauge></normal_modes>"
+        },
+    ),
     "pimd_npt": (4, "npt", PILE_L, ISOTROPIC),
     "pimd_nvt_cc": (4, "nvt-cc", PILE_L, ""),
     "pimd_fixatoms": (
