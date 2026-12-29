@@ -156,6 +156,11 @@ or because they were approved explicitly:
   the results of Hamiltonian replica exchange runs. New unit test. The weights are now those of the force
   components, and no longer go through the bias (see "Hamiltonian weights are the weights of the force
   components").
+- `temperature` with a dynamics and a ramp (`t_ramp`, `p_ramp`, `ham_ramp`) in a `multi` motion did not account for
+  the fixed centre of mass, the fixed atoms and the fixed centroids (`nvt-cc`) of the dynamics, so it was too low
+  (by half, with half of the atoms fixed). `MultiMotion` has the constraints that all its motions have, and the
+  ramps have none: they are now left out, as they do not move the atoms. `MultiMotion` also has the `enstype` of
+  its motions, if it is the same for all. The dynamics was right. Also on main. New unit test.
 - Replica exchange with GLE thermostats: an accepted exchange multiplied the momenta of the GLE (`s`) by
   T_j / T_i (since 2018). They are mass-scaled, with variance kB T, so they scale by sqrt(T_j / T_i), as the
   momenta of the beads. The atomic momenta were right at the exchange (`s[0]` is reset from them at each GLE
@@ -534,7 +539,12 @@ bugs pass, and are no longer marked.
 - New motion mode `ham_ramp` (`HamiltonianRamp`, with `t_ramp` and `p_ramp` in `motion/ramp.py`), to be used in a
   `multi` motion with a dynamics: it moves `ensemble.hweights` (`<hamiltonian_weights>`) linearly from `h_start` to
   `h_end` in `total_steps` steps, for any number of force components, and then leaves them alone. The weights are
-  set at bind too, so those given in `<ensemble>` are replaced. Checkpoints hold `current_step` and the weights.
+  set to `h_start` at bind too, so those given in `<ensemble>` are replaced. Checkpoints hold `current_step` and the
+  weights. An input without `total_steps`, or with less than 1, is an error: it would start at `h_end` with no work.
+- Each step covers 1/(steps left) of the way from the current weights to `h_end`, and a restart starts from the
+  weights of the checkpoint. So if `total_steps` (or `h_end`) is changed in a restart the weights do not jump, and
+  the ramp still ends exactly at `h_end`, at the new step (or at the next one, if it is already past it), with a
+  warning. A jump at bind would change the energy with no work in `ham_ramp_work`.
 - The change of `ensemble.econs` when the weights change, at fixed positions and momenta, is the non-equilibrium
   work: it is accumulated in the `work` of the ramp (summed over the beads, written in checkpoints), taken out of
   `ensemble.eens` so that the conserved quantity only has the integration error (O(dt^2), unit test), and given per
@@ -546,7 +556,8 @@ bugs pass, and are no longer marked.
 - The help of `hamiltonian_weights` and `bias_weights` ("Hamiltonian weights.", "Bias weights.") now describes
   what they do; the help of `bweights_component` was that of `hweights_component`.
 - Tests: `engine/test_ham_ramp.py` (schedule, positions, momenta and work against velocity Verlet with the force
-  constant of each step, drift of the conserved quantity, restarts, sizes).
+  constant of each step, drift of the conserved quantity, restarts, also with another length, sizes, missing
+  `total_steps`).
 
 ### Hamiltonian weights are the weights of the force components
 
@@ -611,10 +622,6 @@ bugs pass, and are no longer marked.
   as TorchScript cannot compile metatomic's `AtomisticModel` with the deferred annotations of Python 3.14 (CI
   runs Python 3.10 and 3.13; the tests skip without metatomic).
 - The metatomic LLPR test is a strict xfail for an upstream bug (metatrain).
-- `MultiMotion.fixcom` is true only if all its motions fix the centre of mass, and `fixatoms_dof` is the
-  intersection of theirs. The ramps (`t_ramp`, `p_ramp`, `ham_ramp`) are built without them, so a `multi` motion
-  with a ramp reports `fixcom=False` and no fixed atoms to the properties: `temperature` does not remove the
-  degrees of freedom that the dynamics constrains. Also on main.
 
 ### GPU performance and `torch.compile`
 - The cell and barostat state stay on the device, so that whole steps can be compiled. The remaining host

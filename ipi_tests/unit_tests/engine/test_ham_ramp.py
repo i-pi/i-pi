@@ -2,6 +2,7 @@
 components, and a ramp (ham_ramp) switches between them."""
 
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -78,7 +79,7 @@ def test_weights_are_those_of_the_force_components(simulation, nbeads):
     times their Hamiltonian weights, and there is no bias."""
 
     h = np.array([0.3, 1.7])
-    with simulation(ramp_input(h, h, 0, nbeads=nbeads)) as sim:
+    with simulation(ramp_input(h, h, 1, nbeads=nbeads)) as sim:
         s = sim.syslist[0]
         sim.run(steps=3, write_outputs=False)
         q = host(s.beads.q)
@@ -289,6 +290,63 @@ def test_ramp_restart(restart_states, thermostat):
         np.testing.assert_allclose(a, b, rtol=1e-10, atol=1e-12)
     np.testing.assert_array_equal(actual[2], [0.0, 1.0])
     assert actual[4] != 0
+
+
+@pytest.mark.parametrize(
+    "total, new, end",
+    [(4, 10, 10), (10, 5, 5), (10, 3, 4), (10, 2, 4), (4, 4, 4)],
+    ids=["longer", "shorter", "ends at the current step", "already past", "same"],
+)
+def test_ramp_length_changed_in_a_restart(simulation, monkeypatch, total, new, end):
+    """If the length of the ramp is changed in a restart, the weights go on
+    linearly from the current ones to the final ones, with no jump, and the
+    work is that of all the changes of the weights."""
+
+    warnings = []
+    monkeypatch.setattr(
+        "ipi.engine.motion.ramp.warning", lambda m, v: warnings.append(m)
+    )
+    h_start, h_end = np.array([1.0, 0.0]), np.array([0.2, 1.5])
+    restart = 3
+    with simulation(ramp_input(h_start, h_end, total)) as sim:
+        sim.run(steps=restart, write_outputs=False)
+        weights, work = host(sim.syslist[0].ensemble.hweights), ramp_work(sim)
+        econs = float(host(sim.syslist[0].ensemble.econs))
+    np.testing.assert_allclose(weights, h_start + restart / total * (h_end - h_start))
+
+    root = ET.fromstring(Path("RESTART").read_text())
+    root.find(".//ham_ramp/total_steps").text = str(new)
+    with simulation(ET.tostring(root, encoding="unicode")) as sim:
+        s = sim.syslist[0]
+        np.testing.assert_allclose(s.ensemble.hweights, weights, rtol=1e-14)
+        assert float(host(s.ensemble.econs)) == pytest.approx(econs, rel=1e-12)
+        assert len(warnings) == (new != total)
+        for step in range(restart + 1, end + 3):
+            old = host(s.ensemble.hweights)
+            sim.run(steps=1, write_outputs=False)
+            x = min((step - restart) / (end - restart), 1.0)
+            np.testing.assert_allclose(
+                s.ensemble.hweights, weights + x * (h_end - weights), rtol=1e-12
+            )
+            energies = 0.5 * SPRINGS[:2] * (host(s.beads.q) ** 2).sum()
+            work += (host(s.ensemble.hweights) - old) @ energies
+        np.testing.assert_array_equal(s.ensemble.hweights, h_end)
+        assert ramp_work(sim) == pytest.approx(work, rel=1e-10)
+        # the changes of the weights are not in the conserved quantity
+        assert abs(float(host(s.ensemble.econs)) - econs) < 1e-3 * abs(work)
+
+
+@pytest.mark.parametrize("total_steps", [None, 0, -5])
+def test_ramp_needs_its_total_steps(simulation, total_steps):
+    """Without its number of steps, the ramp would be over at the start."""
+
+    root = ET.fromstring(ramp_input([1.0, 0.0], [0.0, 1.0], total_steps))
+    if total_steps is None:
+        options = root.find(".//ham_ramp")
+        options.remove(options.find("total_steps"))
+    with pytest.raises(ValueError, match="ham_ramp needs total_steps"):
+        with simulation(ET.tostring(root, encoding="unicode")):
+            pass
 
 
 def test_weights_must_match_force_components(simulation):

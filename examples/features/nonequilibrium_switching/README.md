@@ -28,9 +28,10 @@ There is one weight for each `<force>` component, in the same order, and any num
 components: `[1, 0]` to `[1, 1]` switches on the second component on top of the first.
 The Hamiltonian weights are the weights of the force components, and replace their `weight`
 attribute. After `k` steps the weights are `h_start + k/total_steps (h_end - h_start)`, and
-they stay at `h_end` after `total_steps`. The ramp sets the weights from the start of the
-run, replacing the `hamiltonian_weights` given in `<ensemble>`. With the ramp after the
-dynamics, as above, each step runs with the weights set at the end of the previous one.
+they stay at `h_end` after `total_steps`, which must be given: it is not that of the
+simulation. The ramp sets the weights from the start of the run, replacing the
+`hamiltonian_weights` given in `<ensemble>`. With the ramp after the dynamics, as above, each
+step runs with the weights set at the end of the previous one.
 
 `potential`, `forces` and the other properties are those of the potential with the current
 weights, which is the one that is sampled. With multiple time stepping each component is
@@ -55,7 +56,10 @@ The work is taken out of the conserved quantity (as for the hills of metadynamic
 The checkpoints store the current weights, the step of the ramp (`current_step`) and the
 work, so that a restart continues the ramp. To start a switch from an equilibrated
 configuration, take the `RESTART` file of a run with fixed weights, and put its `<motion>`
-in a `multi` motion together with the `ham_ramp`.
+in a `multi` motion together with the `ham_ramp`. To make a switch that has already started
+longer or shorter, change the `total_steps` of the ramp in the `RESTART` file (and those of the
+simulation): it continues linearly from the current weights, and reaches `h_end` at the new
+step. A warning says so.
 
 With `--jit`, the steps of a system with a `multi` motion are not compiled, and run eagerly.
 

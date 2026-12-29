@@ -185,11 +185,19 @@ class InputHamiltonianRamp(InputDictionary):
         ),
         "total_steps": (
             InputValue,
-            {"dtype": int, "default": 0, "help": "Total number of steps for the ramp"},
+            {
+                "dtype": int,
+                "default": 0,
+                "help": "Total number of steps for the ramp. It must be given, and at least 1. If it is changed in a restart, the ramp goes on from the current weights to reach h_end at the new step.",
+            },
         ),
         "current_step": (
             InputValue,
-            {"dtype": int, "default": 0, "help": "Current step along the ramp"},
+            {
+                "dtype": int,
+                "default": 0,
+                "help": "Current step along the ramp. Written in the checkpoints: if it is not 0, the ramp goes on from the hamiltonian_weights of the ensemble, and h_start is not used.",
+            },
         ),
         "work": (
             InputValue,
@@ -209,8 +217,8 @@ class InputHamiltonianRamp(InputDictionary):
                     The change of the energy at each step is the non-equilibrium
                     work done on the system: it is removed from the conserved quantity,
                     and given by the property ham_ramp_work. The current weights are given by
-                    hweights_component. The hamiltonian_weights given in the ensemble
-                    are replaced by those of the ramp. It should be combined with a
+                    hweights_component. At the start of the ramp, the hamiltonian_weights
+                    given in the ensemble are replaced by h_start. It should be combined with a
                     dynamics class, using a MultiMotion."""
     default_label = "HRAMP"
 

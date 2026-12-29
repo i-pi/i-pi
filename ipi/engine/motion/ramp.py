@@ -11,6 +11,7 @@ Algorithms implemented by Robert Meissner and Riccardo Petraglia, 2016
 import numpy as np
 
 from ipi.engine.motion import Motion
+from ipi.utils.messages import verbosity, warning
 
 __all__ = ["TemperatureRamp", "PressureRamp", "HamiltonianRamp"]
 
@@ -127,10 +128,13 @@ class HamiltonianRamp(Motion):
     """Ramp of the Hamiltonian weights of the ensemble.
 
     Moves `ensemble.hweights` linearly from `h_start` to `h_end` in
-    `total_steps` steps, and leaves them alone afterwards. The change of the
-    energy at each step, at fixed positions and momenta, is the work done on
-    the system: it is accumulated in `work` (summed over the beads) and
-    removed from the conserved quantity.
+    `total_steps` steps, and leaves them alone afterwards. Each step covers
+    1/(steps left) of the way that is left to `h_end`, from the current
+    weights, so that a restart goes on from the weights of the checkpoint,
+    also if `total_steps` or `h_end` are changed. The change of the energy at
+    each step, at fixed positions and momenta, is the work done on the system:
+    it is accumulated in `work` (summed over the beads) and removed from the
+    conserved quantity.
     """
 
     def __init__(
@@ -150,14 +154,6 @@ class HamiltonianRamp(Motion):
         self.current_step = current_step
         self.work = work
 
-    def weights(self):
-        """The weights at the current step of the ramp."""
-
-        x = 1.0
-        if self.current_step < self.total_steps:
-            x = self.current_step / self.total_steps
-        return (1 - x) * self.h_start + x * self.h_end
-
     def bind(self, ens, beads, nm, cell, bforce, prng, omaker):
         super(HamiltonianRamp, self).bind(ens, beads, nm, cell, bforce, prng, omaker)
         if not len(self.h_start) == len(self.h_end) == len(ens.hweights):
@@ -165,19 +161,44 @@ class HamiltonianRamp(Motion):
                 "h_start and h_end of ham_ramp must have one weight for each of "
                 f"the {len(ens.hweights)} force components"
             )
-        # the ramp sets the weights from the start, also if they differ from
-        # the hamiltonian_weights of the ensemble
-        ens.hweights = self.weights()
+        if self.total_steps < 1:
+            raise ValueError(
+                "ham_ramp needs total_steps, the number of steps of the ramp, "
+                f"which must be at least 1 (it is {self.total_steps})"
+            )
+        if self.current_step == 0:
+            # the ramp sets the weights from the start, also if they differ
+            # from the hamiltonian_weights of the ensemble
+            ens.hweights = self.h_start.copy()
+            return
+
+        # in a restart the weights are those of the checkpoint: setting them
+        # here would do a work that is not accounted for
+        weights = np.array(ens.hweights)
+        x = min(self.current_step / self.total_steps, 1.0)
+        expected = (1 - x) * self.h_start + x * self.h_end
+        if not np.allclose(weights, expected, rtol=0, atol=1e-6):
+            # a ramp that is made shorter than the steps done ends at the next one
+            self.current_step = min(self.current_step, self.total_steps - 1)
+            warning(
+                f"The hamiltonian_weights {weights.tolist()} are not those of step "
+                f"{self.current_step} of a ham_ramp of {self.total_steps} steps from "
+                f"h_start: the ramp goes on from them, and reaches h_end in "
+                f"{self.total_steps - self.current_step} steps",
+                verbosity.low,
+            )
 
     def step(self, step=None):
         """Moves the Hamiltonian weights one step along the ramp."""
 
-        if self.current_step >= self.total_steps:
+        left = self.total_steps - self.current_step
+        if left <= 0:
             return
         self.current_step += 1
         # the energy changes with the weights, at fixed positions and momenta
         econs = self.ensemble.econs
-        self.ensemble.hweights = self.weights()
+        weights = np.array(self.ensemble.hweights)
+        self.ensemble.hweights = self.h_end + (weights - self.h_end) * (left - 1) / left
         work = float(self.ensemble.econs - econs)
         self.work += work
         self.ensemble.eens -= work
