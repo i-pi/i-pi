@@ -74,9 +74,12 @@ def test_backend_equivalence(case, backend, device, simulation, numpy_draws, req
     xml = write_input(case, HARMONIC)
     expected = reference(simulation, xml, 10)
     result = trajectory(simulation, xml, backend, device, 10)
+    # the square root of the noise matrix of the smart thermostat, that is
+    # ill-conditioned, differs by 1e-11 between the linear algebra libraries
+    atol = 1e-10 if case == "nvt_smart" else 1e-12
     for ref, res in zip(expected, result):
         for a, b in zip(ref, res):
-            assert np.allclose(a, b, rtol=1e-10, atol=1e-12)
+            assert np.allclose(a, b, rtol=1e-10, atol=atol)
 
 
 # estimators computed from the positions and the forces of the beads

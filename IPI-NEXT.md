@@ -260,7 +260,8 @@ or because they were approved explicitly:
 - `<thermostat mode='smart'>` (`ThermoSmart`): a GLE for canonical sampling with a drift matrix from a library
   (`ipi/utils/smartgle.py`), set by `target_timescale` (the period sampled most efficiently) and `target_range`
   (the decades of frequency sampled efficiently, 0 to 15; by default the widest that stops at a period of ten
-  steps of the thermostat). `motion_nvt_xml` uses it by default (it was `svr` with `tau = 10*timestep`), with
+  steps of the thermostat), followed by a global `svr` thermostat with time scale `tau_svr` (by default ten
+  steps of the thermostat, and switched off for fewer than 10 degrees of freedom). `motion_nvt_xml` uses it by default (it was `svr` with `tau = 10*timestep`), with
   `target_timescale` (10 ps if not given); for the local white-noise thermostats `tau` defaults to
   `target_timescale/(2 pi)` when that is given.
 - `InteractiveSimulation` takes a `step_callback` function, called with the simulation before the first

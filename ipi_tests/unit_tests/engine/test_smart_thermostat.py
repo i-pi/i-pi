@@ -152,6 +152,45 @@ def bound_thermostat(**options):
     return thermostat
 
 
+@pytest.mark.parametrize(
+    "natoms, tau_svr, active, tau",
+    [
+        (3, -1.0, False, 5.0),
+        (4, -1.0, True, 5.0),
+        (4, 0.0, False, 5.0),
+        (1, 30.0, True, 30.0),
+    ],
+)
+def test_velocity_rescaling(natoms, tau_svr, active, tau):
+    """A velocity rescaling thermostat follows the GLE: by default with a
+    time scale of ten time steps and with at least 10 degrees of freedom. The
+    energy it exchanges is counted with that of the GLE."""
+    atoms = Atoms(natoms)
+    atoms.m_[:] = 2.0
+    atoms.p_[:] = np.linspace(-0.5, 0.5, 3 * natoms)
+    options = dict(temp=1e-3, dt=0.5, target_timescale=10000.0, ethermo=1.25)
+    thermostats = []
+    for value in [tau_svr, 0.0]:
+        thermostat = ThermoSmart(tau_svr=value, **options)
+        thermostat.bind(atoms=atoms, prng=Random(seed=19), fixdof=0)
+        thermostats.append(thermostat)
+    thermostat, reference = thermostats
+    np.testing.assert_allclose(thermostat._svr.tau, tau)
+    np.testing.assert_allclose(thermostat._svr.temp, 1e-3)
+    momenta = to_numpy(atoms.p).copy()
+    original = 0.5 * float((momenta**2 / to_numpy(atoms.m3)).sum())
+    thermostat.step()
+    rescaled = to_numpy(atoms.p).copy()
+    kinetic = 0.5 * float((rescaled**2 / to_numpy(atoms.m3)).sum())
+    assert kinetic + thermostat.ethermo == pytest.approx(original + 1.25, rel=1e-12)
+    # the same GLE step, without the rescaling
+    atoms.p_[:] = momenta
+    reference.step()
+    assert np.allclose(rescaled, to_numpy(atoms.p)) != active
+    thermostat.dt = 2.0
+    np.testing.assert_allclose(thermostat._svr.tau, tau * 4 if tau_svr <= 0 else tau)
+
+
 def test_input_momenta():
     """The momenta of the input are used if they have the shape that matches
     the time step, also if they are read before it is set, and are drawn
@@ -184,7 +223,15 @@ def test_thermostat_time_step(simulation, splitting, steps):
         motion=motion_nvt_xml(
             timestep=1.0 * ase.units.fs,
             thermostat="<thermostat mode='multi'> %s %s </thermostat>"
-            % (smart % (2000, ""), smart % (100, "<target_range> 2 </target_range>")),
+            % (
+                smart % (2000, ""),
+                smart
+                % (
+                    100,
+                    "<target_range> 2 </target_range>"
+                    " <tau_svr units='femtosecond'> 50 </tau_svr>",
+                ),
+            ),
             fixcom=False,
         ),
         temperature=300,
@@ -207,6 +254,8 @@ def test_thermostat_time_step(simulation, splitting, steps):
     with simulation(restart) as sim:
         automatic, given = sim.syslist[0].motion.thermostat.tlist
         assert automatic.target_range == -1 and given.target_range == 2
+        assert automatic.tau_svr == -1
+        np.testing.assert_allclose(given.tau_svr, 50 * FEMTOSECOND)
 
 
 def test_smart_simulation(simulation):

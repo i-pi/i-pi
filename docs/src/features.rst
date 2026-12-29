@@ -252,7 +252,13 @@ vibrations with a period shorter than ten time steps of the thermostat
 (half the time step of the dynamics for the default 'obabo' splitting,
 the full one for 'baoab'), that the dynamics cannot describe: a
 thermostat that acts on faster time scales degrades the sampling and
-the conservation of energy.
+the conservation of energy. Each step of this thermostat is followed by
+one of a global stochastic velocity rescaling thermostat with time scale
+``tau_svr``, that relaxes quickly the total kinetic energy without
+hindering the motion of the individual degrees of freedom. By default
+this is ten time steps of the thermostat, and it is switched off
+(as with ``tau_svr`` set to zero) when the thermostat acts on fewer than
+10 degrees of freedom, as those of a barostat.
 
 | **Main contributors:** Michele Ceriotti
 | **Implementation:**

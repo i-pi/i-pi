@@ -809,9 +809,20 @@ class ThermoSmart(ThermoGLE):
           equation. If negative, it is the widest range that does not include
           vibrations with a period shorter than ten time steps of the
           thermostat.
+       tau_svr: The time scale of a stochastic velocity rescaling thermostat
+          that is applied after each step of the GLE, and relaxes the total
+          kinetic energy. Zero switches it off. If negative it is ten time
+          steps of the thermostat, and it is switched off if there are fewer
+          than 10 degrees of freedom, on which it would act as a strong
+          local thermostat.
        A: The drift matrix. Depends on target_timescale, target_range and dt.
        s: The momenta, that are drawn again if their number changes.
     """
+
+    def get_tau(self):
+        """The time scale of the velocity rescaling thermostat."""
+
+        return self.tau_svr if self.tau_svr > 0 else 10 * self.dt
 
     def get_A(self):
         """Selects the drift matrix from the library, for target_range or, if
@@ -858,6 +869,7 @@ class ThermoSmart(ThermoGLE):
         dt=1.0,
         target_timescale=1.0,
         target_range=-1,
+        tau_svr=-1.0,
         ethermo=0.0,
         s=None,
     ):
@@ -871,10 +883,14 @@ class ThermoSmart(ThermoGLE):
            target_range: The decades of frequency that are sampled
               efficiently, negative to have them chosen based on the time
               step.
+           tau_svr: The time scale of the velocity rescaling thermostat
+              applied after the GLE, zero to switch it off and negative to
+              have it chosen based on the time step.
            ethermo: The initial heat energy transferred to the bath.
            s: The optional initial momenta, including the auxiliary ones.
         """
 
+        self.tau_svr_ = depend_value(name="tau_svr", value=tau_svr)
         self.target_timescale_ = depend_value(
             name="target_timescale", value=target_timescale
         )
@@ -887,6 +903,9 @@ class ThermoSmart(ThermoGLE):
         super(ThermoSmart, self).__init__(temp, dt, A=A, ethermo=ethermo, s=s)
         # the time step is created by the base class
         ddeps(self.A_, [self.dt_])
+        self.tau_ = depend_value(
+            name="tau", func=self.get_tau, dependencies=[self.tau_svr_, self.dt_]
+        )
 
     def bind(
         self,
@@ -905,6 +924,30 @@ class ThermoSmart(ThermoGLE):
         super(ThermoGLE, self).bind(
             beads=beads, atoms=atoms, pm=pm, prng=prng, fixdof=fixdof
         )
+
+        # global thermostat on the same momenta
+        self._svr = ThermoSVR(self.temp, self.dt, self.get_tau())
+        self._svr.bind(beads=beads, atoms=atoms, pm=pm, prng=self.prng, fixdof=fixdof)
+        dpipe(self.temp_, self._svr.temp_)
+        dpipe(self.dt_, self._svr.dt_)
+        dpipe(self.tau_, self._svr.tau_)
+        # which adds the energy it exchanges to that of this thermostat
+        self._svr.ethermo_ = self.ethermo_
+        if self.tau_svr < 0 and self.ndof < 10:
+            info(
+                " @ThermoSmart: no velocity rescaling thermostat for %d "
+                "degrees of freedom (set tau_svr to apply it)." % self.ndof,
+                verbosity.low,
+            )
+
+    def step(self):
+        """Applies the GLE, then the velocity rescaling thermostat (if
+        tau_svr is not zero, and with at least 10 degrees of freedom if it is
+        chosen automatically)."""
+
+        super(ThermoSmart, self).step()
+        if self.tau_svr > 0 or (self.tau_svr < 0 and self.ndof >= 10):
+            self._svr.step()
 
     def check_s(self):
         """Creates the additional momenta, from those of the input if they
@@ -929,7 +972,7 @@ class ThermoSmart(ThermoGLE):
         ThermoGLE.s.fset(self, value)
 
 
-dproperties(ThermoSmart, ["target_timescale", "target_range"])
+dproperties(ThermoSmart, ["target_timescale", "target_range", "tau_svr"])
 
 
 class ThermoNMGLE(ThermoGLE):

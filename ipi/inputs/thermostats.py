@@ -41,6 +41,9 @@ class InputThermoBase(Input):
           samples most efficiently.
        target_range: The decades of frequency that the smart thermostat
           samples efficiently (-1 to have them chosen based on the time step).
+       tau_svr: The time scale of the velocity rescaling thermostat that the
+          smart thermostat applies after the GLE (0 to switch it off, -1 to
+          have it chosen based on the time step).
        A: An optional array of floats giving the drift matrix. Defaults to 0.0.
        C: An optional array of floats giving the static covariance matrix.
           Defaults to 0.0.
@@ -71,7 +74,7 @@ class InputThermoBase(Input):
                     "ffl",
                     "smart",
                 ],
-                "help": "The style of thermostatting. 'langevin' specifies a white noise langevin equation to be attached to the cartesian representation of the momenta. 'svr' attaches a velocity rescaling thermostat to the cartesian representation of the momenta. Both 'pile_l' and 'pile_g' attaches a white noise langevin thermostat to the normal mode representation, with 'pile_l' attaching a local langevin thermostat to the centroid mode and 'pile_g' instead attaching a global velocity rescaling thermostat. 'gle' attaches a coloured noise langevin thermostat to the cartesian representation of the momenta, 'nm_gle' attaches a coloured noise langevin thermostat to the normal mode representation of the momenta and a langevin thermostat to the centroid and 'nm_gle_g' attaches a gle thermostat to the normal modes and a svr thermostat to the centroid. 'cl' represents a modified langevin thermostat which compensates for additional white noise from noisy forces or for dissipative effects. 'ffl' is the fast-forward langevin thermostat, in which momenta are flipped back whenever the action of the thermostat changes its direction. 'smart' is a coloured noise langevin thermostat with a pre-defined friction matrix, that samples efficiently a broad range of frequencies around that set by target_timescale; the range is set by target_range, and by default is chosen based on the time step. 'multiple' is a special thermostat mode, in which one can define multiple thermostats _inside_ the thermostat tag.",
+                "help": "The style of thermostatting. 'langevin' specifies a white noise langevin equation to be attached to the cartesian representation of the momenta. 'svr' attaches a velocity rescaling thermostat to the cartesian representation of the momenta. Both 'pile_l' and 'pile_g' attaches a white noise langevin thermostat to the normal mode representation, with 'pile_l' attaching a local langevin thermostat to the centroid mode and 'pile_g' instead attaching a global velocity rescaling thermostat. 'gle' attaches a coloured noise langevin thermostat to the cartesian representation of the momenta, 'nm_gle' attaches a coloured noise langevin thermostat to the normal mode representation of the momenta and a langevin thermostat to the centroid and 'nm_gle_g' attaches a gle thermostat to the normal modes and a svr thermostat to the centroid. 'cl' represents a modified langevin thermostat which compensates for additional white noise from noisy forces or for dissipative effects. 'ffl' is the fast-forward langevin thermostat, in which momenta are flipped back whenever the action of the thermostat changes its direction. 'smart' is a coloured noise langevin thermostat with a pre-defined friction matrix, that samples efficiently a broad range of frequencies around that set by target_timescale; the range is set by target_range, and by default is chosen based on the time step. It is followed by a global velocity rescaling thermostat with time scale tau_svr. 'multiple' is a special thermostat mode, in which one can define multiple thermostats _inside_ the thermostat tag.",
             },
         )
     }
@@ -126,6 +129,15 @@ class InputThermoBase(Input):
                 "dtype": int,
                 "default": -1,
                 "help": "The range of frequencies that the 'smart' thermostat samples efficiently, as the (integer) number of decades between the lowest and the highest, between 0 and 15. The range is centered, on a logarithmic scale, on the frequency set by target_timescale. The number of additional momenta grows with the range; for 0 and 1 there are none, and the thermostat is a white noise langevin equation with friction 2 pi/target_timescale. With the default, -1, the range is the widest that does not include vibrations with a period shorter than 10 steps of the propagator of the thermostat, on which it should not act. This step depends on the splitting of the integrator: it is half of the time step of the dynamics for 'obabo', and the full time step for 'baoab'.",
+            },
+        ),
+        "tau_svr": (
+            InputValue,
+            {
+                "dtype": float,
+                "default": -1.0,
+                "help": "The time scale of a global stochastic velocity rescaling thermostat that the 'smart' thermostat applies after each step of the coloured noise one, to relax quickly the total kinetic energy without hindering the motion of the individual degrees of freedom. Zero switches it off. With the default, -1, it is 10 steps of the propagator of the thermostat, and it is switched off if the thermostat acts on fewer than 10 degrees of freedom (e.g. those of a barostat), for which it would behave as a strong local thermostat.",
+                "dimension": "time",
             },
         ),
         "A": (
@@ -228,6 +240,7 @@ class InputThermoBase(Input):
             self.mode.store("smart")
             self.target_timescale.store(thermo.target_timescale)
             self.target_range.store(thermo.target_range)
+            self.tau_svr.store(thermo.tau_svr)
             self.s.store(thermo.s)
         elif type(thermo) is ethermostats.ThermoGLE:
             self.mode.store("gle")
@@ -324,6 +337,7 @@ class InputThermoBase(Input):
             thermo = ethermostats.ThermoSmart(
                 target_timescale=self.target_timescale.fetch(),
                 target_range=self.target_range.fetch(),
+                tau_svr=self.tau_svr.fetch(),
                 s=self.s.fetch(),
             )
         elif self.mode.fetch() == "":
