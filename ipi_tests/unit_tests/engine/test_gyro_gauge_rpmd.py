@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
-from scipy.linalg import expm
+from scipy.linalg import expm, sqrtm
 
 from ipi.utils.array_backend import to_numpy, xp
 from ipi.utils.nmtransform import mk_nm_matrix
@@ -68,6 +68,7 @@ def bead_path(system):
     return np.stack([to_numpy(system.beads.q), to_numpy(system.beads.p)])
 
 
+@pytest.mark.parametrize("propagator", ["exact", "cayley"])
 @pytest.mark.parametrize("transform", ["matrix", "fft"])
 @pytest.mark.parametrize(
     "nbeads,style,values,fields",
@@ -79,13 +80,15 @@ def bead_path(system):
     ],
 )
 def test_free_step_solves_the_equations_of_motion(
-    simulation, transform, nbeads, style, values, fields
+    simulation, propagator, transform, nbeads, style, values, fields
 ):
     """The free step is the exact solution of the linear equations of motion of
     the modes, also for the modes without field, and leaves the centroid to the
-    integrator"""
+    integrator. With the Cayley propagator, two steps are the Cayley transform
+    of the motion over both"""
 
-    with simulation(gauge_input(nbeads, style, values, transform=transform)) as sim:
+    settings = {"transform": transform, "propagator": propagator}
+    with simulation(gauge_input(nbeads, style, values, **settings)) as sim:
         system = sim.syslist[0]
         nm = system.nm
         set_random_path(system)
@@ -100,9 +103,13 @@ def test_free_step_solves_the_equations_of_motion(
                     [np.eye(nbeads) / mass, np.zeros((nbeads, nbeads))],
                 ]
             )
-            state = expm(float(nm.dt) * generator) @ np.concatenate(
-                [pnm[:, i], qnm[:, i]]
-            )
+            generator *= float(nm.dt)
+            if propagator == "exact":
+                step = expm(generator)
+            else:
+                one = np.eye(2 * nbeads)
+                step = sqrtm(np.linalg.solve(one - generator, one + generator))
+            state = step @ np.concatenate([pnm[:, i], qnm[:, i]])
             np.testing.assert_allclose(
                 new_pnm[1:, i], state[1:nbeads], rtol=0, atol=1e-12
             )
@@ -113,7 +120,10 @@ def test_free_step_solves_the_equations_of_motion(
         np.testing.assert_array_equal(new_pnm[0], pnm[0])
 
 
-def test_dynamics_of_the_canonical_hamiltonian(simulation):
+@pytest.mark.parametrize(
+    "propagator,steps", [("exact", (20, 40)), ("cayley", (80, 160))]
+)
+def test_dynamics_of_the_canonical_hamiltonian(simulation, propagator, steps):
     """The trajectories converge, with the square of the time step, to those of
     the Hamiltonian |P - A Q|^2 / 2m + springs + potential of gauge RPMD, whose
     canonical momenta are P = p + A Q"""
@@ -133,8 +143,10 @@ def test_dynamics_of_the_canonical_hamiltonian(simulation):
         return np.concatenate([velocity, force + MASSES * (gyro @ velocity)]).ravel()
 
     errors = []
-    for nsteps in (20, 40):
-        xml = gauge_input(nbeads, "manual", fields, timestep=total / nsteps)
+    for nsteps in steps:
+        xml = gauge_input(
+            nbeads, "manual", fields, timestep=total / nsteps, propagator=propagator
+        )
         with simulation(xml) as sim:
             system = sim.syslist[0]
             driver = PrescribedPolynomial(quadratic, quartic)
@@ -152,11 +164,13 @@ def test_dynamics_of_the_canonical_hamiltonian(simulation):
     assert errors[0] / errors[1] == pytest.approx(4, rel=0.1)
 
 
-def test_energy_is_conserved(simulation):
+@pytest.mark.parametrize("propagator", ["exact", "cayley"])
+def test_energy_is_conserved(simulation, propagator):
     """The field does no work: the energy of the free ring polymer is constant,
     and so is the usual conserved quantity, that has no terms from the field"""
 
-    with simulation(gauge_input(8, "manual", [0.4, 3.0, -1.0])) as sim:
+    fields = [0.4, 3.0, -1.0]
+    with simulation(gauge_input(8, "manual", fields, propagator=propagator)) as sim:
         system = sim.syslist[0]
         nm = system.nm
         set_random_path(system)
@@ -169,13 +183,36 @@ def test_energy_is_conserved(simulation):
 
     drifts = []
     for timestep in (0.02, 0.01):
-        xml = gauge_input(8, "manual", [0.4, 3.0, -1.0], timestep=timestep)
+        xml = gauge_input(8, "manual", fields, timestep=timestep, propagator=propagator)
         with simulation(xml) as sim:
             set_random_path(sim.syslist[0])
             start = float(sim.properties("conserved"))
             sim.run(steps=round(2 / timestep), write_outputs=False)
             drifts.append(abs(float(sim.properties("conserved")) - start))
     assert drifts[0] / drifts[1] == pytest.approx(4, rel=0.2)
+
+
+def test_cayley_propagator_is_stable_with_strong_fields(simulation):
+    """When a pair makes half a turn per time step, the kicks of the potential
+    add up and the exact propagator is unstable, but the Cayley one is not"""
+
+    omega, _ = ring_polymer(5, [])
+    # for a time step of 1
+    field = float(np.sqrt((np.pi - 0.04) ** 2 - omega[1] ** 2))
+    growth = {}
+    for propagator in ("exact", "cayley"):
+        xml = gauge_input(
+            5, "manual", [field, 0.0], timestep=1.0, propagator=propagator
+        )
+        with simulation(xml) as sim:
+            set_random_path(sim.syslist[0])
+            energies = [float(sim.properties("conserved"))]
+            for _ in range(30):
+                sim.run(steps=10, write_outputs=False)
+                energies.append(float(sim.properties("conserved")))
+            growth[propagator] = max(energies) / energies[0]
+    assert growth["exact"] > 1e3
+    assert growth["cayley"] < 1.5
 
 
 @pytest.mark.parametrize("transform", ["matrix", "fft"])
@@ -253,10 +290,12 @@ def test_changes_during_a_run_reach_the_propagator(simulation):
         system.ensemble.temp = 0.4
         assert nm.prop_pq_.tainted() and nm.prop_gauge_.tainted()
         nm.free_qstep()
-        for propagator in ("cayley", "bab"):
-            nm.propagator = propagator
-            with pytest.raises(ValueError, match="exact propagator"):
-                nm.free_qstep()
+        nm.propagator = "cayley"
+        assert nm.prop_pq_.tainted() and nm.prop_gauge_.tainted()
+        nm.free_qstep()
+        nm.propagator = "bab"
+        with pytest.raises(ValueError, match="exact or the Cayley"):
+            nm.free_qstep()
 
 
 def test_planetary_motion_samples_without_fields(simulation):
@@ -313,8 +352,7 @@ def test_fields_are_angular_frequencies(simulation):
         (6, "uniform", [1.0, 2.0], "", {}, "single value"),
         (6, "manual", [1.0], "", {}, "require 2 values"),
         (7, "manual", [1.0, 2.0], "", {}, "require 3 values"),
-        (6, "uniform", [1.0], "", {"propagator": "cayley"}, "exact propagator"),
-        (6, "uniform", [1.0], "", {"propagator": "bab"}, "exact propagator"),
+        (6, "uniform", [1.0], "", {"propagator": "bab"}, "exact or the Cayley"),
         (6, "uniform", [1.0], "<open_paths>[0]</open_paths>", {}, "open paths"),
         (6, "uniform", [1.0], "<bosons>[0]</bosons>", {}, "bosons"),
         (

@@ -700,24 +700,61 @@ are easily done through the manual input of each atom’s masses.
 Gyro-gauge Ring-polymer Molecular Dynamics
 ------------------------------------------
 
-Vibrational spectra from RPMD have spurious peaks when an internal mode of
-the ring polymer is resonant with a vibration. A gauge field on a degenerate
-pair of internal normal modes shifts its frequency from :math:`\omega_k` to
-:math:`\sqrt{\omega_k^2 + \Gamma_k^2}`, in axes that rotate with
-:math:`\Gamma_k`. The field exerts a force
-perpendicular to the velocity in the plane of the two modes, which does no
-work: the conserved quantity and the canonical averages do not change, and no
-thermostat is needed. Activated with
-``<gauge> [ Gamma ] </gauge>`` within the ``<normal_modes>`` block, for the
-fields :math:`\Gamma_k = k \Gamma` of gauge RPMD, or with
-``<gauge style='manual'> [ Gamma_1, Gamma_2, ... ] </gauge>`` to choose the
-field of each pair, e.g. to act on the resonant modes only, which is an
-extension of the published method. Reversing all the fields has no effect on
-spectra, but reversing only some of them does. The momenta are
-mass times velocity, as without field, and not the canonical ones. The time
-step should be well below
-:math:`\pi / (\sqrt{\omega_k^2 + \Gamma_k^2} + |\Gamma_k|)` for all the pairs. See
-``examples/features/path_integral_quantum_dynamics/gyro_gauge_rpmd``.
+In RPMD, the ring of beads of each atom has vibrations of its own, the internal
+modes, whose frequencies :math:`\omega_k` depend only on the temperature and on
+the number of beads. If one of them, or twice its value, is close to the frequency
+of a vibration of the molecule, the two exchange energy, and the peak of the
+molecule splits in the spectrum. Gyro-gauge RPMD changes the frequencies of the
+internal modes, so that they no longer match those of the molecule.
+
+The internal modes come in pairs of equal frequency, :math:`k` and :math:`P-k`
+for :math:`P` beads. A gauge field :math:`\Gamma_k` adds to each pair a force
+that is perpendicular to its velocity, as a magnetic field does to a charge,
+
+.. math::
+
+   \dot{p}_k &= -m \omega_k^2 q_k + 2 \Gamma_k p_{P-k} \\
+   \dot{p}_{P-k} &= -m \omega_k^2 q_{P-k} - 2 \Gamma_k p_k
+
+This force turns the motion of the pair but does no work, so that the conserved
+quantity and the canonical averages do not change, and no thermostat is needed.
+The motion becomes the sum of two rotations in opposite directions, with
+frequencies :math:`s_k + \Gamma_k` and :math:`s_k - \Gamma_k`, where
+:math:`s_k = \sqrt{\omega_k^2 + \Gamma_k^2}`. Its size, which is mainly what the
+centroid feels, oscillates with :math:`2 s_k` instead of :math:`2 \omega_k`: a
+field that moves :math:`2 s_k` far from the vibrations of the molecule removes
+the false splitting.
+
+The fields are set with :ref:`gauge`, within :ref:`normal_modes`:
+
+.. code-block:: xml
+
+   <normal_modes propagator='cayley'>
+     <gauge units='inversecm'> [ 1000 ] </gauge>
+   </normal_modes>
+
+One value :math:`\Gamma` gives the fields :math:`\Gamma_k = k \Gamma` of gauge
+RPMD. With ``<gauge style='manual'>``, there is one value for each pair, e.g. to
+change only the modes that match a vibration, which is an extension of the
+published method. Reversing the sign of all the fields has no effect on spectra,
+but reversing only some of them does. Strong fields also shift the true peaks, so
+use the weakest ones that remove the splitting. The momenta in i-PI are always
+mass times velocity, also with a field.
+
+Strong fields need care with the time step :math:`\Delta t`. In each step, i-PI
+changes the momenta with the forces of the potential (a kick), and lets the ring
+polymer move freely until the next kick. If an internal mode makes about half a
+turn between two kicks, all the kicks push it in step with its motion, like a
+swing, and its energy grows without limit. With the default
+``propagator='exact'``, :math:`\Delta t` must therefore be well below
+:math:`\pi / (s_k + |\Gamma_k|)` for all the pairs. With ``propagator='cayley'``,
+a rotation of frequency :math:`f` advances by :math:`2 \arctan(f \Delta t / 2)`
+in a time step, instead of :math:`f \Delta t`. This is nearly the same for slow
+motions, and always less than half a turn for fast ones, so that this problem
+cannot occur. It is recommended for strong fields.
+
+See ``gyro_gauge_rpmd`` and ``gyro_gauge_rpmd_cayley`` in
+``examples/features/path_integral_quantum_dynamics``.
 
 | **Main contributors:** Mariana Rossi
 | **Theory:**
@@ -725,6 +762,11 @@ step should be well below
   resonances in path-integral simulations of vibrational spectra in
   condensed-phase systems”*, arXiv:2612.29098 (2026)
 | URL: `arxiv.org/abs/2612.29098 <https://arxiv.org/abs/2612.29098>`__
+| R. Korol, J. L. Rosa-Raíces, N. Bou-Rabee, T. F. Miller III, *“Dimension-free
+  path-integral molecular dynamics without preconditioning”*, J. Chem. Phys. 152,
+  104102 (2020)
+| DOI: `10.1063/1.5134810 <https://doi.org/10.1063/1.5134810>`__ —
+  BibTeX: `fetch <https://www.doi2bib.org/bib/10.1063%2F1.5134810>`__
 
 Thermostatted Ring-polymer Molecular Dynamics
 ---------------------------------------------

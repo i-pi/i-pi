@@ -97,15 +97,15 @@ class NormalModes:
        gauge: The strengths of the gauge fields given in input (angular
           frequencies). Empty, or all zeros, without fields.
        gammak: The gauge field on each normal mode, of opposite signs for the
-          two modes of a pair. Depends on gauge, gauge_mode, mode and
-          propagator.
+          two modes of a pair (see _gauge_matrices for the equations of motion).
+          Depends on gauge, gauge_mode, mode and propagator.
        prop_pq: An array holding the exact normal mode propagator for the
           free ring polymer, using mass scaled coordinates.
           See J. Chem. Phys. 133, 124101 (2010). Depends on the bead masses,
           the timestep and gammak.
        prop_gauge: The part of the propagator that couples the two modes of
           each pair in a gauge field, for the modes other than the centroid.
-          Depends on omegak, gammak and the timestep.
+          Depends on omegak, gammak, propagator and the timestep.
        nm_factor: An array of dynamical mass factors associated with each of
           the normal modes. Depends on nm_freqs and mode, and on omegak (so on
           the temperature) for the manual, pa-cmd and wmax-cmd modes with
@@ -397,7 +397,7 @@ class NormalModes:
             name="prop_gauge",
             value=np.zeros((2, 2, self.beads.nbeads - 1)),
             func=self.get_prop_gauge,
-            dependencies=[self.omegak_, self.gammak_, self.dt_],
+            dependencies=[self.omegak_, self.gammak_, self.dt_, self.propagator_],
         )
 
         self.o_prop_pq_ = depend_array(
@@ -605,7 +605,7 @@ class NormalModes:
         return self._gauge_matrices()[1]
 
     def _gauge_matrices(self):
-        """Exact propagators of the pairs of normal modes in a gauge field.
+        """Exact or Cayley propagators of the pairs of normal modes in a gauge field.
 
         A mode of frequency w and its partner (primed) follow, for physical
         masses m and a field g (of opposite sign for the partner),
@@ -613,7 +613,21 @@ class NormalModes:
            dq/dt = p / m,   dp/dt = -m w^2 q + 2 g p'.
 
         In axes that rotate with angular frequency g in the plane of the two
-        modes, this is a harmonic motion of frequency s = sqrt(w^2 + g^2).
+        modes, this is a harmonic motion of frequency s = sqrt(w^2 + g^2). In
+        fixed axes, it is the sum of two motions of frequencies s + g and s - g.
+
+        The integrators make two of these steps between the kicks of the forces.
+        If a motion makes about half a turn between kicks, they add up and the
+        energy grows. With the exact propagator, which advances a motion of
+        frequency f by f dt, strong fields need a short time step to avoid it.
+
+        The Cayley propagator advances it by arctan(f dt). Two steps are then the
+        Cayley transform (1 - A dt)^-1 (1 + A dt) of the motion between kicks,
+        where A is the matrix of the equations above, and make always less than
+        half a turn. Each step is thus the square root of a Cayley transform, as in
+        Korol et al., J. Chem. Phys. 152, 104102 (2020), and not a Cayley transform
+        as without fields (see _propagator_matrices): two of those can make more
+        than half a turn, and the energy drifts with strong fields.
 
         Returns:
            Two arrays of shape (2, 2, nbeads-1), for the modes other than the
@@ -622,10 +636,15 @@ class NormalModes:
 
         dt, w, g = self.dt, self.omegak[1:], self.gammak[1:]
         s = xp.sqrt(w**2 + g**2)
+        phase, turn = s * dt, g * dt
+        if self.propagator == "cayley":
+            # the square root of the Cayley transform of the motion over 2 dt
+            fast, slow = xp.arctan((s + g) * dt), xp.arctan((s - g) * dt)
+            phase, turn = (fast + slow) / 2, (fast - slow) / 2
         # harmonic motion in the rotating axes, and rotation of the axes. The
         # terms with g * sin come from the velocity of the rotation
-        cos, sin = xp.cos(s * dt), xp.sin(s * dt) / s
-        c, r = xp.cos(g * dt), xp.sin(g * dt)
+        cos, sin = xp.cos(phase), xp.sin(phase) / s
+        c, r = xp.cos(turn), xp.sin(turn)
         own = [
             [c * cos - r * g * sin, -(w**2) * c * sin],
             [c * sin, c * cos + r * g * sin],
@@ -735,8 +754,8 @@ class NormalModes:
                 "Gauge fields require physical masses and Trotter springs, "
                 f"and cannot be used with the '{self.mode}' frequencies."
             )
-        if self.propagator != "exact":
-            raise ValueError("Gauge fields require the exact propagator.")
+        if self.propagator == "bab":
+            raise ValueError("Gauge fields require the exact or the Cayley propagator.")
         if len(self.open_paths) > 0 or len(self.bosons) > 0:
             raise ValueError("Gauge fields cannot be used with open paths or bosons.")
 

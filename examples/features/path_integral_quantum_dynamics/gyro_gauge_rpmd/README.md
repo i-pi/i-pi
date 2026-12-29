@@ -32,8 +32,9 @@ Notes:
 * The time step must resolve the highest frequency of each pair in fixed axes, sqrt(omega_k^2 +
   Gamma_k^2) + |Gamma_k|: the integration becomes unstable when its product with the time step
   approaches pi. Here a uniform field of 1000 cm^-1 is stable with 0.25 fs, but not with 0.5 fs.
-* Fields need the `rpmd` frequencies and the `exact` propagator, and cannot be used with open
-  paths or bosons.
+  `<normal_modes propagator='cayley'>` does not have this limit, see `../gyro_gauge_rpmd_cayley`.
+* Fields need the `rpmd` frequencies and the `exact` or `cayley` propagator, and cannot be used
+  with open paths or bosons.
 
 Run
 ---
