@@ -160,7 +160,8 @@ def test_accepted_exchanges_rescale_the_gle_momenta(simulation, rescale):
 
 
 def test_hamiltonian_weights_are_exchanged(simulation):
-    """Exchanging the ensembles exchanges the scaling of the forces in the bias."""
+    """Exchanging the ensembles exchanges the weights of the forces, and the
+    probability of the ensemble follows the weighted potential."""
     weights = [0.5, 1.0]
     root = ET.fromstring(harmonic_input())
     second = copy.deepcopy(root.find("system"))
@@ -170,15 +171,19 @@ def test_hamiltonian_weights_are_exchanged(simulation):
     root.append(second)
     with simulation(ET.tostring(root, encoding="unicode")) as sim:
         systems = sim.syslist
+        # the potential without weights, the same for the two systems
+        raw = float(systems[0].forces.pots_component(0, weighted=False).sum())
+        kt = float(systems[0].ensemble.temp)
+        lpens = [float(s.ensemble.lpens) for s in systems]
         for s, weight in zip(systems, weights):
-            assert float(s.ensemble.bias.pot) == pytest.approx(
-                (weight - 1) * float(s.forces.pot)
-            )
+            assert float(s.forces.pot) == pytest.approx(weight * raw)
+            assert not s.ensemble.has_bias
         ensemble_swap(systems[0].ensemble, systems[1].ensemble)
-        for s, weight in zip(systems, weights[::-1]):
+        for s, weight, old, before in zip(systems, weights[::-1], weights, lpens):
             assert s.ensemble.hweights[0] == weight
-            assert float(s.ensemble.bias.pot) == pytest.approx(
-                (weight - 1) * float(s.forces.pot)
+            assert float(s.forces.pot) == pytest.approx(weight * raw)
+            assert float(s.ensemble.lpens) - before == pytest.approx(
+                -(weight - old) * raw / kt
             )
 
 

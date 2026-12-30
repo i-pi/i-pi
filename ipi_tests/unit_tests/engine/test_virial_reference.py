@@ -12,7 +12,7 @@ import pytest
 
 from ipi.engine.barostats import BaroBZP, BaroSCBZP, BaroMTK, BaroRGB, BaroSCR
 from ipi.engine.forcefields import FFDirect
-from ipi.engine.forces import ForceComponent, Forces, ScaledForceComponent
+from ipi.engine.forces import ForceComponent, Forces
 from ipi.utils.array_backend import to_numpy, xp
 from ipi.utils.prng import Random
 from ipi_tests.unit_tests.engine.mathematical_references import (
@@ -162,10 +162,6 @@ def test_ordinary_virials_are_complete_cell_derivatives(virial_case, coupling):
             component = s.forces.mforces[index]
             close(component.vir_gather(), raw)
             close(component.get_vir(), raw.sum(axis=0))
-            close(
-                ScaledForceComponent(component, scaling=-0.4).get_vir(),
-                -0.4 * raw.sum(axis=0),
-            )
             for bead, expected in zip(component._forces, raw):
                 close(bead.get_vir(), expected)
             for weighted in [False, True]:

@@ -35,6 +35,12 @@ class InputEnsemble(Input):
           quantity.
        stress: An optional array containing the terms of the stress tensor as
           [pxx, pxy, pxz, pyx, pyy .. pzy, pzz].
+       bias: Optional force components of a bias potential.
+       bias_weights: An optional array with the weight of each component of
+          the bias. Defaults to 1 for all.
+       hamiltonian_weights: An optional array with the weight of each force
+          component of the system in this ensemble. Defaults to the weights
+          given to the force components.
     """
 
     fields = {
@@ -81,7 +87,10 @@ class InputEnsemble(Input):
             {
                 "dtype": float,
                 "default": np.zeros(0),
-                "help": "Bias weights.",
+                "help": """The weights of the components of the bias: one value for each <force> of
+                        <bias>, in the same order (1 for all by default). They replace the weight attribute
+                        of those components. Replica exchange swaps them between the systems, and the property
+                        bweights_component gives their current values.""",
                 "dimension": "undefined",
             },
         ),
@@ -90,7 +99,17 @@ class InputEnsemble(Input):
             {
                 "dtype": float,
                 "default": np.zeros(0),
-                "help": "Hamiltonian weights.",
+                "help": """The weights of the force components in this ensemble: one value for each
+                        <force> of the <forces> of the system, in the same order. They replace the weight
+                        attribute of the components, which is their default value. The potential, the forces
+                        and the properties computed from them are those with these weights, each component
+                        is scaled at its own levels of multiple time stepping, and a component with zero
+                        weight is not computed. The weights are in the ensemble so that replica exchange can
+                        swap them between the systems (Hamiltonian replica exchange), and the ham_ramp motion
+                        can change them along a run. The property hweights_component gives their current
+                        values, and pot_component_raw the potential of a component without its weight.
+                        To deform a reference potential and keep the properties of the reference in the
+                        outputs, add the deformation to <bias> instead.""",
                 "dimension": "undefined",
             },
         ),
