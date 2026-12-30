@@ -1,0 +1,9 @@
+# column   1     --> step : The current simulation time step.
+# column   2     --> spring : The total spring potential energy between the beads of all the ring polymers in the system.
+# column   3     --> potential : The physical system potential energy.
+# column   4     --> conserved : The value of the conserved energy quantity per bead.
+    0.00000000e+00     6.27779643e-05     5.37500000e-04     6.00277964e-04
+    1.00000000e+00     6.25162420e-05     5.35320779e-04     6.00275667e-04
+    2.00000000e+00     6.17354439e-05     5.28818560e-04     6.00268814e-04
+    3.00000000e+00     6.04486034e-05     5.18099104e-04     6.00257515e-04
+    4.00000000e+00     5.86772007e-05     5.03336758e-04     6.00241956e-04

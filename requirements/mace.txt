@@ -4,5 +4,7 @@
 # graph_electrostatics removed that API in 2c1a80b, so retain the last
 # compatible revision until the two upstream projects publish a compatible
 # release pair.
+# e3nn 0.4.4, required by MACE, uses the TorchScript API removed in torch 2.16.
+torch<2.16
 mace-torch==0.3.16
 graph-longrange @ git+https://github.com/WillBaldwin0/graph_electrostatics.git@1fd8c4548d44db93c1f0182761799383cfec382b
