@@ -149,7 +149,8 @@ def dhist_by_dr(qpath, fpath, r, r2_kernel, k_param):
     coeffs = k_param[1]
     beta_P = k_param[2]
     mw_P2 = k_param[3]
-    P = qpath.shape[1] / 3
+    mu = k_param[4] if len(k_param) > 4 else None
+    P = qpath.shape[1] // 3
 
     for i in range(len(qpath)):
         # Instantaneous position of all the beads of the ring polymer
@@ -161,23 +162,31 @@ def dhist_by_dr(qpath, fpath, r, r2_kernel, k_param):
         # Calculates the end-to-end joining vector.
         x = q[:3] - q[-3:]
         d = np.linalg.norm(x)
-        spring_q = q.copy()
 
-        # Calculates the derivative of the spring term with the mw_P^2 term.
-        spring_q[3 : 3 * (P - 1)] += q[3 : 3 * (P - 1)]
-        spring_q[3:] -= q[: 3 * (P - 1)]
-        spring_q[: 3 * (P - 1)] -= q[3:]
+        if mu is None:
+            spring_q = q.copy()
+
+            # Calculates the derivative of the spring term with the mw_P^2 term.
+            spring_q[3 : 3 * (P - 1)] += q[3 : 3 * (P - 1)]
+            spring_q[3:] -= q[: 3 * (P - 1)]
+            spring_q[: 3 * (P - 1)] -= q[3:]
+
+            c_mw_P2_spring_q2 = mw_P2 * np.asarray(
+                [
+                    np.dot(spring_q[0::3], coeffs),
+                    np.dot(spring_q[1::3], coeffs),
+                    np.dot(spring_q[2::3], coeffs),
+                ]
+            )
+        else:
+            # for economised springs the coefficients are the minimum-spring-energy
+            # unit-stretch profile lambda = K^+ c / (c^T K^+ c), so that
+            # lambda^T K q = mu (q_P - q_1) analytically
+            c_mw_P2_spring_q2 = -mu * x
 
         # Multiplies the force and the position with the coefficients to calculates the scaled gradient.
         c_f = np.asarray(
             [np.dot(f[0::3], coeffs), np.dot(f[1::3], coeffs), np.dot(f[2::3], coeffs)]
-        )
-        c_mw_P2_spring_q2 = mw_P2 * np.asarray(
-            [
-                np.dot(spring_q[0::3], coeffs),
-                np.dot(spring_q[1::3], coeffs),
-                np.dot(spring_q[2::3], coeffs),
-            ]
         )
         scaled_gradient = beta_P * (c_mw_P2_spring_q2 - c_f)
 
@@ -195,7 +204,7 @@ def dhist_by_dr(qpath, fpath, r, r2_kernel, k_param):
     return d_dhist_by_dr
 
 
-def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der):
+def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der, wmax=0.0):
     """
     Computes the radial distribution of the particle momentum and the end-to-end distance.
 
@@ -223,6 +232,11 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der):
                     The number of inital `steps' to be skipped.
     der         :   boolean
                     Triggers the scaled derivative estimator.
+    wmax        :   float
+                    If positive, the maximum physical frequency (cm^-1) of an
+                    economised ("eco") open path integral; the scaled-gradient
+                    coefficients are computed for the economised springs.
+                    Zero (default) corresponds to standard Trotter springs.
 
     """
 
@@ -232,26 +246,63 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der):
     prefix = prefix + "_"
 
     # Reads the file containing the position of all the beads of the ring polymer.
-    qpath = np.loadtxt(qpath_file, skiprows=int(skip))
+    qpath = np.loadtxt(qpath_file, skiprows=int(skip), ndmin=2)
+    if P < 1 or qpath.shape[1] != 3 * P:
+        raise ValueError(f"-P {P} requires {3 * P} columns, got {qpath.shape[1]}.")
+    if not np.isfinite(wmax) or wmax < 0:
+        raise ValueError("-wmax must be zero (Trotter) or positive (Eco).")
+
+    # endpoint-kernel variance sigma^2 = u/(m*T) per Cartesian component:
+    # u = 1/P for the Trotter factorization, economised (fitted together with
+    # the spring frequencies) for eco open paths
+    if wmax > 0:
+        from ipi.utils import nmtransform
+        from ipi.utils import eco
+        from ipi.utils.units import unit_to_internal
+
+        xmax = unit_to_internal("frequency", "inversecm", wmax) / T
+        u_kern = eco.eco_o_kernel(P, xmax)
+    else:
+        u_kern = 1.0 / P
+    sigma = np.sqrt(u_kern / (m * T))
+    is2half = 0.5 / sigma**2
 
     # Reads the file containing the force acting on all the beads of the ring polymer if the flag for calculating the derivative is True.
     if der is True:
-        fpath = np.loadtxt(fpath_file, skiprows=int(skip))
+        if P < 2:
+            raise ValueError("The derivative estimator requires at least two beads.")
+        fpath = np.loadtxt(fpath_file, skiprows=int(skip), ndmin=2)
+        if fpath.shape != qpath.shape:
+            raise ValueError("Force and position files must have the same shape.")
         # Defines parameters of the derivative histogram.
-        is2half = 0.5 * m * P * T
-        coeffs = 0.5 * np.asarray(
-            [-1.0 + float(j) * 2.0 / float(P - 1) for j in range(P)]
-        )
         beta_P = 1.0 / (P * T)
         mw_P2 = m * (P * T) ** 2
-        der_params = [is2half, coeffs, beta_P, mw_P2]
+        if wmax > 0:
+            # economised open-path springs: the scaled-gradient coefficients are
+            # the minimum-spring-energy profile with unit end-to-end stretch,
+            # lambda = K^+ c / (c^T K^+ c), c = e_P - e_1 (arithmetic progression
+            # for Trotter springs)
+            w2 = (P * T * eco.eco_o_eva(P, xmax)) ** 2
+            C = nmtransform.mk_o_nm_matrix(P)
+            ct = C[:, P - 1] - C[:, 0]
+            lam_nm = np.divide(ct, m * w2, out=np.zeros(P), where=w2 > 0)
+            mu = 1.0 / (ct @ lam_nm)
+            coeffs = mu * (C.T @ lam_nm)
+            der_params = [is2half, coeffs, beta_P, mw_P2, mu]
+        else:
+            coeffs = 0.5 * np.asarray(
+                [-1.0 + float(j) * 2.0 / float(P - 1) for j in range(P)]
+            )
+            der_params = [is2half, coeffs, beta_P, mw_P2]
 
-    # Defines the extremum of the grid if not specified.
+    # Include the Gaussian tail even when the endpoints are close together.
     if s <= 0:
-        s = np.sqrt(np.max(np.sum((qpath[:, :3] - qpath[:, -3:]) ** 2, axis=1))) * 6.0
-    # Defines the number of grid points if not specified.
+        dmax = np.linalg.norm(qpath[:, :3] - qpath[:, -3:], axis=1).max()
+        s = max(6 * dmax, dmax + 7 * sigma)
     if ns <= 0:
-        ns = int(s * np.sqrt(T * P * m)) * 6 + 1
+        ns = max(1, int(s / sigma)) * 6 + 1
+    elif ns < 2:
+        raise ValueError("The radial grid requires at least two points.")
 
     # Defines the grids.
     r = np.linspace(0, s, ns)
@@ -267,11 +318,9 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der):
         dh_by_dr_list = []
 
     # Calculates the number of chunks for block averaging.
-    n_blocks = int(len(qpath) / bsize)
-
-    if n_blocks == 0:
-        print("# ERROR: Not enough data to build a block")
-        exit()
+    if not 0 < bsize <= len(qpath):
+        raise ValueError(f"-bsize must be between 1 and {len(qpath)} frames.")
+    n_blocks = len(qpath) // bsize
 
     for x in range(n_blocks):
         if der is False:
@@ -279,9 +328,7 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der):
             # fpath_block = fpath[x*bsize : (x+1)*bsize]
 
             # Calculates the radial distribution function of the end-to-end distance.
-            r2_4pi_h_block = (
-                4.0 * np.pi * r2_hist_K(qpath_block, r, r2_K, 0.5 * T * P * m)
-            )
+            r2_4pi_h_block = 4.0 * np.pi * r2_hist_K(qpath_block, r, r2_K, is2half)
             r2_4pi_h_list.append(r2_4pi_h_block)
 
             # Calculates the radial distribution of momentum.
@@ -305,10 +352,9 @@ def get_np(qpath_file, fpath_file, prefix, bsize, P, m, T, s, ns, skip, der):
             dh_by_dr_block = dhist_by_dr(qpath_block, fpath_block, r, r2_dK, der_params)
             dh_by_dr_list.append(dh_by_dr_block)
 
-            # Calculates radial distribution of histogram of the end-to-end distance ny integrating the derivative.
-            h_block = np.cumsum(
-                dhist_by_dr(qpath_block, fpath_block, r, r2_dK, der_params)
-            )
+            # Integrate the derivative with the trapezoidal rule.
+            h_block = np.zeros_like(r)
+            h_block[1:] = 0.5 * dr * np.cumsum(dh_by_dr_block[:-1] + dh_by_dr_block[1:])
             # Applies the boundary condition.
             h_block = h_block - h_block[-1]
             r2_4pi_h_block = 4.0 * np.pi * r**2 * h_block
@@ -400,7 +446,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "-ns",
-        type=float,
+        type=int,
         default=0,
         help="Specify the number of point to use for the histogram",
     )
@@ -412,6 +458,12 @@ if __name__ == "__main__":
         action="store_true",
         default=False,
         help="Derives, integrates and then takes the Fourier transform",
+    )
+    parser.add_argument(
+        "-wmax",
+        type=float,
+        default=0.0,
+        help="Maximum physical frequency (cm^-1) of an eco open path integral; 0 for Trotter springs",
     )
 
     args = parser.parse_args()
@@ -428,4 +480,5 @@ if __name__ == "__main__":
         args.ns,
         args.skip,
         args.der,
+        args.wmax,
     )

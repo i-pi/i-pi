@@ -1,0 +1,16 @@
+# column   1     --> step : The current simulation time step.
+# column   2     --> conserved : The value of the conserved energy quantity per bead.
+# column   3     --> temperature{kelvin} : The current temperature, as obtained from the MD kinetic energy.
+# column   4     --> potential{electronvolt} : The physical system potential energy.
+# column   5     --> kinetic_md : The kinetic energy of the (extended) classical system.
+    0.00000000e+00     4.56161415e-04     9.60294779e+01     0.00000000e+00     4.56161415e-04   
+    1.00000000e+00     4.56255562e-04     9.32901224e+01     3.56651333e-04     4.43148866e-04   
+    2.00000000e+00     4.56527262e-04     8.53846295e+01     1.38590971e-03     4.05596014e-04   
+    3.00000000e+00     4.56945511e-04     7.32150537e+01     2.97033184e-03     3.47787818e-04   
+    4.00000000e+00     4.57462585e-04     5.81700017e+01     4.92912760e-03     2.76320469e-04   
+    5.00000000e+00     4.58019485e-04     4.19661858e+01     7.03878902e-03     1.99348732e-04   
+    6.00000000e+00     4.58552664e-04     2.64525386e+01     9.05859369e-03     1.25655452e-04   
+    7.00000000e+00     4.59001286e-04     1.33992414e+01     1.07580722e-02     6.36493820e-05   
+    8.00000000e+00     4.59314159e-04     4.29573773e+00     1.19433060e-02     2.04057113e-05   
+    9.00000000e+00     4.59455583e-04     1.80780813e-01     1.24790543e-02     8.58749141e-07   
+    1.00000000e+01     4.59409422e-04     1.52390687e+00     1.23041855e-02     7.23889717e-06   

@@ -6,6 +6,7 @@
 
 from ipi.utils.depend import depend_value, dproperties
 from ipi.engine.motion import Motion
+from ipi.engine.motion.ramp import HamiltonianRamp, PressureRamp, TemperatureRamp
 
 
 class MultiMotion(Motion):
@@ -23,22 +24,26 @@ class MultiMotion(Motion):
         self.exit_status = None
         self.exit_message = ""
 
-        self._dt = depend_value(name="dt", func=self.get_totdt)
+        self.dt_ = depend_value(
+            name="dt",
+            func=self.get_totdt,
+            dependencies=[m.dt_ for m in motionlist],
+        )
         self.mlist = motionlist
-        for m in self.mlist:
-            m._dt.add_dependant(self._dt)
         a = (  # noqa
             self.dt
         )  # DON'T ASK WHY BUT IF YOU DON'T DO THAT WEAKREFS TO SELF.DT WILL BE INVALIDATED
 
-        self.fixatoms_dof = set(self.mlist[0].fixatoms_dof)
-        for m in self.mlist:
-            self.fixatoms_dof = self.fixatoms_dof.intersection(m.fixatoms_dof)
-        self.fixatoms_dof = list(self.fixatoms_dof)
-
-        self.fixcom = True  # fixcom is true only if all movers are fixed
-        for m in self.mlist:
-            self.fixcom = self.fixcom and m.fixcom
+        # the constraints that all the motions have, used by the properties (e.g.
+        # the temperature), without the ramps, that do not move the atoms
+        ramps = (TemperatureRamp, PressureRamp, HamiltonianRamp)
+        movers = [m for m in self.mlist if not isinstance(m, ramps)] or self.mlist
+        self.fixcom = all(m.fixcom for m in movers)
+        self.fixatoms_dof = sorted(
+            set.intersection(*(set(m.fixatoms_dof) for m in movers))
+        )
+        enstypes = {m.enstype for m in movers}
+        self.enstype = enstypes.pop() if len(enstypes) == 1 else None
 
     def get_totdt(self):
         dt = 0.0

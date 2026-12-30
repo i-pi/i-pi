@@ -133,13 +133,22 @@ standard Trotter calculation for comparable accuracy), while the bead
 masses remain the physical ones and the standard Trotter estimators
 remain valid. Activated by setting
 ``<frequencies style='eco'> [ omega_max ] </frequencies>`` within the
-``<normal_modes>`` block.
+``<normal_modes>`` block. Atoms listed in ``<open_paths>`` use economised
+open-chain frequencies, fitted to the radii of gyration and the
+end-to-end variances of harmonic oscillators. The fit is repeated when
+the temperature changes, and takes a few seconds for 64 beads.
+The end-to-end distribution must be smeared with the economised endpoint
+kernel that is printed when the frequencies are fitted, rather than the
+Trotter one (``-wmax`` option of ``tools/py/get_np_rad.py``).
 
-| **Main contributors:** Michele Ceriotti
+| **Main contributors:** Michele Ceriotti, Hengtai Zheng
 | **Theory:**
 | Z. Zeng and D. E. Manolopoulos, *“Economised path integrals”*,
   arXiv:2607.06414 (2026)
 | URL: `arxiv.org/abs/2607.06414 <https://arxiv.org/abs/2607.06414>`__
+| H. Zheng, D. E. Manolopoulos, M. Ceriotti, *“Economised open path
+  integrals for nuclear momentum distributions”*, arXiv:2612.37703 (2026)
+| URL: `arxiv.org/abs/2612.37703 <https://arxiv.org/abs/2612.37703>`__
 
 Fast-Forward Langevin Thermostat
 --------------------------------
@@ -358,12 +367,43 @@ of expensive computations.
 | DOI: `10.1063/1.463137 <http://dx.doi.org/10.1063/1.463137>`__ —
   BibTeX: `fetch <http://www.doi2bib.org/bib/10.1063%2F1.463137>`__
 
+Non-equilibrium Switching Between Potentials
+--------------------------------------------
+
+The ``ham_ramp`` motion class changes the ``hamiltonian_weights`` of the
+ensemble, which are the weights of the force components of a system,
+linearly along a run. Combined with a dynamics in a ``multi`` motion, it
+switches a system from one potential to another, or switches a perturbation
+on. The properties are those of the potential with the current weights. The
+non-equilibrium work done by the ramp (property ``ham_ramp_work``) is taken
+out of the conserved quantity and kept in the checkpoints, so that the
+Jarzynski equality or the Crooks fluctuation theorem can be used to compute
+free energy differences from many such trajectories, also with path
+integrals. See ``examples/features/nonequilibrium_switching``.
+
+| **Main contributors:** Mariana Rossi, Michele Ceriotti
+| **Theory:**
+| C. Jarzynski, *“Nonequilibrium Equality for Free Energy Differences”*,
+  Phys. Rev. Lett. 78, 2690 (1997)
+| DOI:
+  `10.1103/PhysRevLett.78.2690 <http://dx.doi.org/10.1103/PhysRevLett.78.2690>`__
+  — BibTeX:
+  `fetch <http://www.doi2bib.org/bib/10.1103%2FPhysRevLett.78.2690>`__
+| G. E. Crooks, *“Entropy production fluctuation theorem and the
+  nonequilibrium work relation for free energy differences”*, Phys. Rev. E
+  60, 2721 (1999)
+| DOI:
+  `10.1103/PhysRevE.60.2721 <http://dx.doi.org/10.1103/PhysRevE.60.2721>`__
+  — BibTeX:
+  `fetch <http://www.doi2bib.org/bib/10.1103%2FPhysRevE.60.2721>`__
+
 Open Path Integrals
 -------------------
 
 Open path integrals and momentum distribution estimators for the
 computation of the particle momentum distribution including quantum
-fluctuations of nuclei.
+fluctuations of nuclei. Can be combined with economised springs
+(see "Economised Path Integrals") to reduce the number of beads.
 
 | **Main contributors:** Kapil, Cuzzocrea, Ceriotti
 | **Implementation and Theory:**
@@ -470,6 +510,20 @@ constant-shape and variable-cell mode.
   `10.1088/0953-8984/23/33/334213 <http://dx.doi.org/10.1088/0953-8984/23/33/334213>`__
   — BibTeX:
   `fetch <http://www.doi2bib.org/bib/10.1088/0953-8984/23/33%2F334213>`__
+| G. J. Martyna, D. J. Tobias, M. L. Klein, *“Constant pressure molecular
+  dynamics algorithms”*, J. Chem. Phys. 101(5), 4177 (1994)
+| DOI: `10.1063/1.467468 <http://dx.doi.org/10.1063/1.467468>`__ —
+  BibTeX: `fetch <http://www.doi2bib.org/bib/10.1063%2F1.467468>`__
+| M. Bernetti, G. Bussi, *“Pressure control using stochastic cell
+  rescaling”*, J. Chem. Phys. 153(11), 114107 (2020)
+| DOI: `10.1063/5.0020514 <http://dx.doi.org/10.1063/5.0020514>`__ —
+  BibTeX: `fetch <http://www.doi2bib.org/bib/10.1063%2F5.0020514>`__
+| S. M. J. Rogge, L. Vanduyfhuys, A. Ghysels, M. Waroquier, T. Verstraelen,
+  G. Maurin, V. Van Speybroeck, *“A comparison of barostats for the
+  mechanical characterization of metal–organic frameworks”*, J. Chem. Theory
+  Comput. 11(12), 5583 (2015)
+| DOI: `10.1021/acs.jctc.5b00748 <http://dx.doi.org/10.1021/acs.jctc.5b00748>`__ —
+  BibTeX: `fetch <http://www.doi2bib.org/bib/10.1021%2Facs.jctc.5b00748>`__
 
 Path Integral Langevin Equation Thermostats
 -------------------------------------------

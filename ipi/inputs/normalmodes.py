@@ -39,8 +39,11 @@ optimized to reproduce the exact radii of gyration of harmonic oscillators up to
 frequency, accelerating convergence with the number of beads
 [Zeng and Manolopoulos, "Economised path integrals", arXiv:2607.06414]. The bead
 masses are the physical ones, and the standard (Trotter) estimators for observables
-remain valid. Combinations that assume Trotter springs raise an error: bosons, open
-paths, Suzuki-Chin dynamics, the planetary model, instantons, nm_gle thermostats,
+remain valid. Atoms listed in open_paths use economised open-chain frequencies
+[Zheng, Manolopoulos and Ceriotti, arXiv:2612.37703]: their end-to-end distribution
+must be smeared with the endpoint kernel that is printed when the frequencies are
+fitted. Combinations that assume Trotter springs raise an
+error: bosons, Suzuki-Chin dynamics, the planetary model, instantons, nm_gle thermostats,
 and the isotope-fractionation and Suzuki-Chin estimators.
 """,
             "options": ["pa-cmd", "wmax-cmd", "manual", "rpmd", "eco"],
@@ -153,8 +156,8 @@ class InputNormalModes(Input):
             InputAttribute,
             {
                 "dtype": str,
-                "default": "fft",
-                "help": "Specifies whether to calculate the normal mode transform using a fast Fourier transform or a matrix multiplication. For small numbers of beads the matrix multiplication may be faster.",
+                "default": "matrix",
+                "help": "Specifies whether to calculate the normal mode transform using a matrix multiplication or a fast Fourier transform. The matrix multiplication is faster up to about a hundred beads on CPUs and on GPUs with fast double precision; the fast Fourier transform may be faster for many beads, or on GPUs with slow double precision.",
                 "options": ["fft", "matrix"],
             },
         ),
@@ -192,7 +195,7 @@ class InputNormalModes(Input):
             InputNMFrequencies,
             {
                 "default": ("rpmd", np.zeros(0)),
-                "help": "Specifies normal mode frequencies for a (closed path) calculation",
+                "help": "Specifies normal mode frequencies for closed and open paths.",
             },
         ),
         "open_paths": (
