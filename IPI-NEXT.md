@@ -247,6 +247,16 @@ or because they were approved explicitly:
   `mux-positions` with wrapping or unwrapping set a float shape; `install_driver` ignored the exit status of
   git and make, so a failed compilation was reported as a failed copy; the help of `i-pi -S` described
   profiler files instead of the prefix of the sockets.
+- `i-pi-getacf` (`compute_acf_xyz`): the correlation function of each block was circular, so that lag `k`
+  of a block of `N` frames was `(1 - k/N) C(k) + (k/N) C(N - k)`, a triangular taper plus the contribution
+  of the lags beyond the maximum one (half of the value at the largest lag with the default block length);
+  with an odd block length the lags were also slightly compressed. The blocks are padded with zeros and each
+  lag is divided by the number of pairs of frames, so the results differ from those of earlier versions, and
+  the only window is that of `-ftwin`. The calculation is also available as
+  `ipi.utils.tools.AutocorrelationAccumulator`, which takes one frame at a time (optionally with a stride).
+- `InteractiveSimulation` takes a `step_callback` function, called with the simulation before the first
+  step and after each step and its outputs (`examples/features/scripting-api/run-vvac.py` uses it to
+  accumulate the velocity correlation function during the run).
 - Atom swaps (`atomswap`) with more than one bead: the swapped atoms keep their masses, so the spring energy
   of the ring polymers changes when their masses differ; the acceptance and the conserved quantity left this
   change out (since the motion was written), so path-integral simulations did not sample the right
